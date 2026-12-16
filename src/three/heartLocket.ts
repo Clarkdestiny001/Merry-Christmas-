@@ -1,0 +1,384 @@
+import * as THREE from 'three';
+
+export interface HeartLocketHandle {
+  group: THREE.Group;
+  hitProxy: THREE.Object3D;
+  setHovered: (hovered: boolean) => void;
+  setOpen: (open: boolean) => void;
+  triggerOpenBurst: () => void;
+  update: (delta: number, elapsed: number) => void;
+  dispose: () => void;
+}
+
+function createHeartShape(scale: number): THREE.Shape {
+  const s = new THREE.Shape();
+  // Classic balanced upright heart centered near (0, 0)
+  s.moveTo(0, -0.95 * scale);
+  s.bezierCurveTo(
+    0.16 * scale,
+    -0.84 * scale,
+    1.12 * scale,
+    -0.18 * scale,
+    1.12 * scale,
+    0.42 * scale
+  );
+  s.bezierCurveTo(
+    1.12 * scale,
+    0.88 * scale,
+    0.7 * scale,
+    1.14 * scale,
+    0.32 * scale,
+    1.04 * scale
+  );
+  s.bezierCurveTo(
+    0.14 * scale,
+    0.99 * scale,
+    0.04 * scale,
+    0.84 * scale,
+    0,
+    0.72 * scale
+  );
+  s.bezierCurveTo(
+    -0.04 * scale,
+    0.84 * scale,
+    -0.14 * scale,
+    0.99 * scale,
+    -0.32 * scale,
+    1.04 * scale
+  );
+  s.bezierCurveTo(
+    -0.7 * scale,
+    1.14 * scale,
+    -1.12 * scale,
+    0.88 * scale,
+    -1.12 * scale,
+    0.42 * scale
+  );
+  s.bezierCurveTo(
+    -1.12 * scale,
+    -0.18 * scale,
+    -0.16 * scale,
+    -0.84 * scale,
+    0,
+    -0.95 * scale
+  );
+  return s;
+}
+
+export function createHeartLocket(
+  softGlowTexture: THREE.Texture,
+  pixelRatio: number,
+  isSoftwareGl: boolean
+): HeartLocketHandle {
+  const group = new THREE.Group();
+  const disposables: Array<{ dispose: () => void }> = [];
+
+  // Float gracefully in front of the center-right outer pine boughs at eye level
+  const anchorPos = new THREE.Vector3(0.46, 2.54, 1.76);
+  const root = new THREE.Group();
+  root.position.copy(anchorPos);
+  group.add(root);
+
+  const locketPivot = new THREE.Group();
+  root.add(locketPivot);
+
+  const roseGoldMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffd194,
+    emissive: 0xd98a3c,
+    emissiveIntensity: 0.34,
+    metalness: 0.88,
+    roughness: 0.16,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+  });
+
+  const innerFrameMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffe4b8,
+    emissive: 0xffb85c,
+    emissiveIntensity: 0.65,
+    metalness: 0.72,
+    roughness: 0.22,
+  });
+
+  const rubyGemMat = new THREE.MeshPhysicalMaterial({
+    color: 0xff3b63,
+    emissive: 0xd41c44,
+    emissiveIntensity: 0.72,
+    metalness: 0.15,
+    roughness: 0.08,
+    clearcoat: 1.0,
+  });
+
+  const memoryTintMat = new THREE.MeshBasicMaterial({
+    color: 0xffdfa8,
+  });
+
+  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+
+  disposables.push(roseGoldMat, innerFrameMat, rubyGemMat, memoryTintMat, hitMat);
+
+  // Back body of the heart locket
+  const outerHeartShape = createHeartShape(0.16);
+  const backGeo = new THREE.ExtrudeGeometry(outerHeartShape, {
+    depth: 0.028,
+    bevelEnabled: true,
+    bevelThickness: 0.016,
+    bevelSize: 0.014,
+    bevelSegments: 4,
+    curveSegments: 24,
+  });
+  backGeo.translate(0, 0, -0.028);
+
+  const backMesh = new THREE.Mesh(backGeo, roseGoldMat);
+  backMesh.castShadow = !isSoftwareGl;
+  locketPivot.add(backMesh);
+
+  // Glowing golden inner portrait recess revealed when hinged lid swings open
+  const innerHeartShape = createHeartShape(0.125);
+  const innerGeo = new THREE.ShapeGeometry(innerHeartShape, 20);
+  const innerPortrait = new THREE.Mesh(innerGeo, memoryTintMat);
+  innerPortrait.position.z = 0.018;
+  locketPivot.add(innerPortrait);
+
+  const innerRimGeo = new THREE.ExtrudeGeometry(innerHeartShape, {
+    depth: 0.006,
+    bevelEnabled: false,
+    curveSegments: 20,
+  });
+  const innerRim = new THREE.Mesh(innerRimGeo, innerFrameMat);
+  innerRim.position.z = 0.012;
+  locketPivot.add(innerRim);
+
+  // Hinged front locket lid (pivoted on left curve edge so it opens like a real keepsake locket)
+  const hingeX = -0.175;
+  const lidPivot = new THREE.Group();
+  lidPivot.position.set(hingeX, 0, 0.016);
+
+  const frontGeo = new THREE.ExtrudeGeometry(outerHeartShape, {
+    depth: 0.018,
+    bevelEnabled: true,
+    bevelThickness: 0.016,
+    bevelSize: 0.014,
+    bevelSegments: 4,
+    curveSegments: 24,
+  });
+  const frontMesh = new THREE.Mesh(frontGeo, roseGoldMat);
+  frontMesh.position.set(-hingeX, 0, 0);
+  frontMesh.castShadow = !isSoftwareGl;
+  lidPivot.add(frontMesh);
+
+  // Center heart-ruby inlay gem + filigree ring on front cover
+  const gemShape = createHeartShape(0.055);
+  const gemGeo = new THREE.ExtrudeGeometry(gemShape, {
+    depth: 0.01,
+    bevelEnabled: true,
+    bevelThickness: 0.006,
+    bevelSize: 0.005,
+    bevelSegments: 2,
+    curveSegments: 16,
+  });
+  const gemMesh = new THREE.Mesh(gemGeo, rubyGemMat);
+  gemMesh.position.set(-hingeX, 0.012, 0.028);
+  lidPivot.add(gemMesh);
+
+  locketPivot.add(lidPivot);
+
+  // Top bail ring & delicate golden suspension thread
+  const bailGeo = new THREE.TorusGeometry(0.028, 0.007, 10, 20);
+  const bailMesh = new THREE.Mesh(bailGeo, roseGoldMat);
+  bailMesh.position.set(0, 0.145, 0);
+  locketPivot.add(bailMesh);
+
+  const threadGeo = new THREE.CylinderGeometry(0.003, 0.003, 0.24, 6);
+  const threadMesh = new THREE.Mesh(threadGeo, innerFrameMat);
+  threadMesh.position.set(0, 0.275, 0);
+  locketPivot.add(threadMesh);
+
+  // Soft warm golden-rose halo behind the floating locket
+  const auraMat = new THREE.SpriteMaterial({
+    map: softGlowTexture,
+    color: 0xffc67d,
+    transparent: true,
+    opacity: 0.3,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const auraSprite = new THREE.Sprite(auraMat);
+  auraSprite.scale.set(0.86, 0.86, 1);
+  locketPivot.add(auraSprite);
+
+  const locketLight = new THREE.PointLight(0xffbf75, 0.52, 2.1, 1.8);
+  locketLight.position.set(0, 0, 0.14);
+  locketPivot.add(locketLight);
+
+  // Invisible click/hover hit proxy on Layer 4
+  const hitGeo = new THREE.SphereGeometry(0.32, 12, 12);
+  const hitProxy = new THREE.Mesh(hitGeo, hitMat);
+  hitProxy.layers.set(4);
+  locketPivot.add(hitProxy);
+
+  disposables.push(
+    backGeo,
+    innerGeo,
+    innerRimGeo,
+    frontGeo,
+    gemGeo,
+    bailGeo,
+    threadGeo,
+    auraMat,
+    hitGeo
+  );
+
+  // Subtle rose-gold sparkle burst pool on click/open
+  const sparkleCount = 64;
+  const sPos = new Float32Array(sparkleCount * 3);
+  const sVel = new Float32Array(sparkleCount * 3);
+  const sLife = new Float32Array(sparkleCount);
+  const sSize = new Float32Array(sparkleCount);
+  let sCursor = 0;
+
+  for (let i = 0; i < sparkleCount; i++) {
+    sPos[i * 3 + 1] = -999;
+    sLife[i] = 0;
+    sSize[i] = 0.16;
+  }
+
+  const sparkleGeo = new THREE.BufferGeometry();
+  sparkleGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+  sparkleGeo.setAttribute('aLife', new THREE.BufferAttribute(sLife, 1));
+  sparkleGeo.setAttribute('aSize', new THREE.BufferAttribute(sSize, 1));
+
+  const sparkleUniforms = {
+    uPixelRatio: { value: pixelRatio },
+    uSprite: { value: softGlowTexture },
+  };
+
+  const sparkleMat = new THREE.ShaderMaterial({
+    uniforms: sparkleUniforms,
+    vertexShader: /* glsl */ `
+      uniform float uPixelRatio;
+      attribute float aLife;
+      attribute float aSize;
+      varying float vLife;
+      void main() {
+        vLife = aLife;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        gl_PointSize = aSize * uPixelRatio * (18.0 / max(-mvPosition.z, 1.5)) * clamp(aLife, 0.0, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uSprite;
+      varying float vLife;
+      void main() {
+        if (vLife <= 0.01) discard;
+        vec4 tex = texture2D(uSprite, gl_PointCoord);
+        float alpha = tex.a * vLife * 0.92;
+        if (alpha < 0.015) discard;
+        gl_FragColor = vec4(vec3(1.0, 0.82, 0.56) * tex.rgb, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const sparklePoints = new THREE.Points(sparkleGeo, sparkleMat);
+  sparklePoints.frustumCulled = false;
+  group.add(sparklePoints);
+  disposables.push(sparkleGeo, sparkleMat);
+
+  function spawnSparkle(spread: number, speed: number, life: number) {
+    const i = sCursor;
+    sCursor = (sCursor + 1) % sparkleCount;
+    sPos[i * 3] = root.position.x + (Math.random() - 0.5) * spread;
+    sPos[i * 3 + 1] = root.position.y + (Math.random() - 0.5) * spread;
+    sPos[i * 3 + 2] = root.position.z + (Math.random() - 0.5) * spread;
+
+    const theta = Math.random() * Math.PI * 2;
+    const phi = (Math.random() - 0.4) * Math.PI;
+    const spd = speed * (0.5 + Math.random() * 0.7);
+    sVel[i * 3] = Math.cos(theta) * Math.cos(phi) * spd;
+    sVel[i * 3 + 1] = Math.sin(phi) * spd + 0.14;
+    sVel[i * 3 + 2] = Math.sin(theta) * Math.cos(phi) * spd;
+
+    sLife[i] = life;
+    sSize[i] = 0.14 + Math.random() * 0.18;
+  }
+
+  let isHovered = false;
+  let isOpen = false;
+  let hoverAmount = 0;
+  let openAmount = 0;
+  let spinImpulse = 0;
+  let emitTimer = 0;
+
+  return {
+    group,
+    hitProxy,
+    setHovered: (hovered: boolean) => {
+      isHovered = hovered;
+    },
+    setOpen: (open: boolean) => {
+      isOpen = open;
+    },
+    triggerOpenBurst: () => {
+      spinImpulse = Math.PI * 0.18;
+      for (let i = 0; i < 28; i++) {
+        spawnSparkle(0.18, 0.58, 1.0 + Math.random() * 0.4);
+      }
+    },
+    update: (delta: number, elapsed: number) => {
+      const dt = Math.min(Math.max(delta, 0.001), 0.1);
+
+      hoverAmount = THREE.MathUtils.damp(hoverAmount, isHovered ? 1 : 0, 8.0, dt);
+      openAmount = THREE.MathUtils.damp(openAmount, isOpen ? 1 : 0, 6.5, dt);
+      spinImpulse = THREE.MathUtils.damp(spinImpulse, 0, 4.5, dt);
+
+      // Gentle floating levitation & subtle pendulum sway
+      const floatY = Math.sin(elapsed * 1.55) * 0.045;
+      const swayZ = Math.sin(elapsed * 1.15) * 0.045;
+      const swayY = Math.sin(elapsed * 0.85) * 0.24;
+
+      root.position.y = anchorPos.y + floatY + hoverAmount * 0.025;
+      locketPivot.rotation.z = swayZ;
+      locketPivot.rotation.y = swayY + spinImpulse + (isOpen ? -0.18 : 0);
+
+      const scaleVal = 1.0 + hoverAmount * 0.12 + openAmount * 0.06;
+      locketPivot.scale.setScalar(scaleVal);
+
+      // Hinged heart locket lid swings open gracefully when viewing photo memory
+      lidPivot.rotation.y = -openAmount * 1.48;
+
+      const glowPulse = 0.88 + 0.12 * Math.sin(elapsed * 2.6);
+      roseGoldMat.emissiveIntensity = (0.34 + hoverAmount * 0.28 + openAmount * 0.2) * glowPulse;
+      rubyGemMat.emissiveIntensity = (0.72 + hoverAmount * 0.45) * glowPulse;
+      auraMat.opacity = (0.26 + hoverAmount * 0.22 + openAmount * 0.18) * glowPulse;
+      auraSprite.scale.setScalar(0.84 + hoverAmount * 0.22 + openAmount * 0.15);
+      locketLight.intensity = (0.48 + hoverAmount * 0.55 + openAmount * 0.45) * glowPulse;
+
+      emitTimer += dt;
+      if (emitTimer >= 0.22 && (hoverAmount > 0.2 || openAmount > 0.2 || Math.random() > 0.65)) {
+        emitTimer = 0;
+        spawnSparkle(0.24, 0.2, 0.85);
+      }
+
+      for (let i = 0; i < sparkleCount; i++) {
+        if (sLife[i] > 0) {
+          sLife[i] = Math.max(0, sLife[i] - dt * 0.9);
+          sPos[i * 3] += sVel[i * 3] * dt;
+          sPos[i * 3 + 1] += sVel[i * 3 + 1] * dt;
+          sPos[i * 3 + 2] += sVel[i * 3 + 2] * dt;
+        }
+      }
+      sparkleGeo.attributes.position.needsUpdate = true;
+      sparkleGeo.attributes.aLife.needsUpdate = true;
+      sparkleGeo.attributes.aSize.needsUpdate = true;
+    },
+    dispose: () => {
+      for (const d of disposables) {
+        d.dispose();
+      }
+    },
+  };
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Merry Christmas My Love",
+  "description": "An interactive 3D holiday Christmas tree with glowing golden butterflies, festive music, and a romantic Christmas letter.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
