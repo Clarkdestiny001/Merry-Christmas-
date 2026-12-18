@@ -83,11 +83,21 @@ export function ChristmasSceneCanvas({
     // Scene (warm candlelit mahogany parlor ambiance)
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x1c0f09);
-    scene.fog = new THREE.FogExp2(0x1c0f09, 0.026);
+    scene.fog = new THREE.FogExp2(0x1c0f09, 0.015);
 
-    // Camera (framed so the full tree, gifts, and star topper sit cleanly below the header)
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 60);
-    camera.position.set(0, 3.55, 10.4);
+    const getResponsiveFraming = (aspect: number) => {
+      const tNarrow = THREE.MathUtils.clamp((1.0 - aspect) / 0.55, 0, 1);
+      const fov = THREE.MathUtils.lerp(42, 52, tNarrow);
+      const halfTan = Math.tan(THREE.MathUtils.degToRad(fov * 0.5));
+      const distForWidth = 3.45 / (halfTan * Math.max(aspect, 0.35));
+      const dist = Math.max(12.2, Math.min(distForWidth, 16.4));
+      return { fov, dist };
+    };
+
+    // Camera (framed further back so the full tree, gifts, star topper, and room-flying butterflies breathe on all screens)
+    const initialFraming = getResponsiveFraming(width / height);
+    const camera = new THREE.PerspectiveCamera(initialFraming.fov, width / height, 0.1, 75);
+    camera.position.set(0, 4.15, initialFraming.dist);
 
     // Renderer
     const renderer = new THREE.WebGLRenderer({
@@ -156,6 +166,7 @@ export function ChristmasSceneCanvas({
     const floorGlowTexture = createFloorGlowTexture();
     const rugTexture = createHolidayRugTexture();
     const curtainTexture = createCurtainBackdropTexture();
+    curtainTexture.repeat.set(4, 1);
     const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
     pineBoughTexture.anisotropy = maxAnisotropy;
     wingTexture.anisotropy = maxAnisotropy;
@@ -163,7 +174,7 @@ export function ChristmasSceneCanvas({
     curtainTexture.anisotropy = maxAnisotropy;
 
     // Warm Hardwood Parlor Floor + Woven Tree Rug + Candlelit Glow Pool
-    const floorGeo = new THREE.CircleGeometry(18, 64);
+    const floorGeo = new THREE.CircleGeometry(28, 64);
     const floorMat = new THREE.MeshStandardMaterial({
       color: 0x1b0f08,
       roughness: 0.76,
@@ -293,7 +304,7 @@ export function ChristmasSceneCanvas({
     let bulbPower = bulbsEnabledRef.current ? 1.0 : 0.0;
 
     // 360-Degree Cozy Burgundy Velvet Drapes & Walnut Wainscot Holiday Parlor Backdrop
-    const curtainGeo = new THREE.CylinderGeometry(14.0, 14.0, 13.5, 64, 1, true);
+    const curtainGeo = new THREE.CylinderGeometry(24.0, 24.0, 21.0, 64, 1, true);
     const curtainMat = new THREE.MeshStandardMaterial({
       map: curtainTexture,
       emissive: 0x5c2c1b,
@@ -305,7 +316,7 @@ export function ChristmasSceneCanvas({
       side: THREE.BackSide,
     });
     const curtainMesh = new THREE.Mesh(curtainGeo, curtainMat);
-    curtainMesh.position.set(0, 5.4, 0);
+    curtainMesh.position.set(0, 8.4, 0);
     scene.add(curtainMesh);
 
     // Build Hero 3D Christmas Tree & Glowing Golden Butterflies
@@ -331,12 +342,12 @@ export function ChristmasSceneCanvas({
 
     // OrbitControls
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 3.05, 0);
+    controls.target.set(0, 2.75, 0);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.055;
     controls.enablePan = false;
-    controls.minDistance = 4.6;
-    controls.maxDistance = 12.6;
+    controls.minDistance = 5.0;
+    controls.maxDistance = 19.5;
     controls.minPolarAngle = 0.38;
     controls.maxPolarAngle = Math.PI * 0.51;
     controls.autoRotate = !isSoftwareGl && !prefersReducedMotion;
@@ -494,7 +505,10 @@ export function ChristmasSceneCanvas({
     const handleResize = () => {
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
-      camera.aspect = w / h;
+      const aspect = w / h;
+      const { fov } = getResponsiveFraming(aspect);
+      camera.fov = fov;
+      camera.aspect = aspect;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       if (composer) composer.setSize(w, h);
