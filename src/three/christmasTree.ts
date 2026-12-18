@@ -13,7 +13,9 @@ export interface ChristmasTreeHandle {
     elapsed: number,
     pointerWorld: THREE.Vector3,
     pointerStrength: number,
-    bulbPower?: number
+    bulbPower?: number,
+    fairyGlow?: number,
+    fairyColorHex?: string
   ) => void;
   dispose: () => void;
 }
@@ -90,6 +92,8 @@ const RIBBON_VERTEX = /* glsl */ `
   uniform vec3 uPointerWorld;
   uniform float uPointerStrength;
   uniform float uBulbPower;
+  uniform float uFairyGlow;
+  uniform vec3 uFairyColor;
 
   attribute float aSize;
   attribute float aPhase;
@@ -114,13 +118,63 @@ const RIBBON_VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * mvPosition;
 
     float bulbLift = 0.65 + 0.55 * uBulbPower;
+    float glowScale = 0.8 + 0.35 * uFairyGlow;
     gl_PointSize = clamp(
-      aSize * uPixelRatio * (145.0 / max(-mvPosition.z, 1.5)) * (0.85 + 0.28 * shimmer + cursorBoost * 0.22),
+      aSize * uPixelRatio * (145.0 / max(-mvPosition.z, 1.5)) * (0.85 + 0.28 * shimmer + cursorBoost * 0.22) * glowScale,
       1.5 * uPixelRatio,
-      7.2 * uPixelRatio
+      8.2 * uPixelRatio
     );
-    vColor = aColor * (0.82 + 0.34 * shimmer + cursorBoost * 0.3) * bulbLift;
-    vAlpha = clamp((0.52 + 0.22 * shimmer) * (0.72 + 0.28 * uBulbPower), 0.0, 0.9);
+    vec3 tinted = mix(aColor, uFairyColor, clamp(0.45 * uFairyGlow, 0.0, 0.78));
+    vColor = tinted * (0.82 + 0.34 * shimmer + cursorBoost * 0.3) * bulbLift * (0.65 + 0.55 * uFairyGlow);
+    vAlpha = clamp((0.52 + 0.22 * shimmer) * (0.68 + 0.24 * uBulbPower + 0.14 * uFairyGlow), 0.0, 0.94);
+  }
+`;
+
+const FAIRY_VERTEX = /* glsl */ `
+  uniform float uTime;
+  uniform float uPixelRatio;
+  uniform vec3 uPointerWorld;
+  uniform float uPointerStrength;
+  uniform float uFairyGlow;
+  uniform vec3 uFairyColor;
+
+  attribute float aSize;
+  attribute float aPhase;
+  attribute float aSpeed;
+  attribute float aTwinkle;
+  attribute vec3 aColor;
+
+  varying vec3 vColor;
+  varying float vAlpha;
+
+  void main() {
+    vec3 pos = position;
+
+    float heightNorm = clamp(pos.y / 5.2, 0.0, 1.0);
+    float sway = sin(uTime * 0.9 + pos.y * 1.4 + aPhase) * 0.025 * heightNorm;
+    pos.x += sway;
+    pos.z += cos(uTime * 0.75 + pos.y * 1.2 + aPhase) * 0.022 * heightNorm;
+
+    float distToCursor = distance(pos, uPointerWorld);
+    float cursorInfluence = smoothstep(1.45, 0.0, distToCursor) * uPointerStrength;
+
+    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+
+    float twinkleSpeed = aSpeed * (0.85 + 0.35 * uFairyGlow);
+    float twinkleWave = 0.52 + 0.48 * sin(uTime * twinkleSpeed + aPhase);
+    float sparkleBoost = mix(0.88, twinkleWave, aTwinkle) + cursorInfluence * 0.42;
+
+    float sizeFactor = 0.75 + 0.72 * uFairyGlow;
+    gl_PointSize = clamp(
+      aSize * uPixelRatio * (155.0 / max(-mvPosition.z, 1.5)) * (0.86 + 0.3 * twinkleWave + cursorInfluence * 0.22) * sizeFactor,
+      1.6 * uPixelRatio,
+      18.0 * uPixelRatio
+    );
+
+    vec3 blended = mix(aColor, uFairyColor, 0.78);
+    vColor = blended * sparkleBoost * (0.65 + 1.15 * uFairyGlow);
+    vAlpha = clamp((0.52 + 0.38 * twinkleWave + cursorInfluence * 0.16) * clamp(uFairyGlow * 1.15, 0.0, 1.0), 0.0, 0.96);
   }
 `;
 
@@ -531,6 +585,13 @@ export function createChristmasTree(
   ribbonGeo.setAttribute('aPhase', new THREE.BufferAttribute(rPhase, 1));
   ribbonGeo.setAttribute('aProgress', new THREE.BufferAttribute(rProgress, 1));
 
+  const fairyUniforms = {
+    uFairyGlow: { value: 1.0 },
+    uFairyColor: { value: new THREE.Color('#ffd37a') },
+  };
+  const _bulbWarmColor = new THREE.Color('#ffd28a');
+  const _mixedTreeLightColor = new THREE.Color();
+
   const bulbUniforms = {
     uTime: { value: 0 },
     uBulbPower: { value: 1 },
@@ -543,6 +604,8 @@ export function createChristmasTree(
     uPointerWorld: { value: new THREE.Vector3(0, -100, 0) },
     uPointerStrength: { value: 0 },
     uBulbPower: bulbUniforms.uBulbPower,
+    uFairyGlow: fairyUniforms.uFairyGlow,
+    uFairyColor: fairyUniforms.uFairyColor,
   };
 
   const ribbonMat = new THREE.ShaderMaterial({
@@ -609,24 +672,25 @@ export function createChristmasTree(
     uSprite: foliageUniforms.uSprite,
     uPointerWorld: foliageUniforms.uPointerWorld,
     uPointerStrength: foliageUniforms.uPointerStrength,
-    uBulbPower: bulbUniforms.uBulbPower,
+    uFairyGlow: fairyUniforms.uFairyGlow,
+    uFairyColor: fairyUniforms.uFairyColor,
   };
 
   const lightsMat = new THREE.ShaderMaterial({
     uniforms: haloUniforms,
-    vertexShader: FOLIAGE_VERTEX,
+    vertexShader: FAIRY_VERTEX,
     fragmentShader: /* glsl */ `
       uniform sampler2D uSprite;
-      uniform float uBulbPower;
+      uniform float uFairyGlow;
       varying vec3 vColor;
       varying float vAlpha;
 
       void main() {
-        if (uBulbPower <= 0.005) discard;
+        if (uFairyGlow <= 0.005) discard;
         vec4 tex = texture2D(uSprite, gl_PointCoord);
-        float alpha = tex.a * vAlpha * uBulbPower;
+        float alpha = tex.a * vAlpha;
         if (alpha < 0.015) discard;
-        gl_FragColor = vec4(vColor * tex.rgb * 1.25, alpha);
+        gl_FragColor = vec4(vColor * tex.rgb * 1.35, alpha);
       }
     `,
     transparent: true,
@@ -1005,20 +1069,29 @@ export function createChristmasTree(
       elapsed: number,
       pointerWorld: THREE.Vector3,
       pointerStrength: number,
-      bulbPower = 1
+      bulbPower = 1,
+      fairyGlow = 1,
+      fairyColorHex = '#ffd37a'
     ) => {
       boughUniforms.uTime.value = elapsed;
       boughUniforms.uPointerWorld.value.copy(pointerWorld);
       boughUniforms.uPointerStrength.value = pointerStrength;
 
+      fairyUniforms.uFairyGlow.value = fairyGlow;
+      fairyUniforms.uFairyColor.value.set(fairyColorHex);
+
       bulbUniforms.uTime.value = elapsed;
       bulbUniforms.uBulbPower.value = bulbPower;
       bulbMat.envMapIntensity = 0.14 + 0.16 * bulbPower;
-      treeBulbLight.intensity = 5.2 * bulbPower;
+
+      _mixedTreeLightColor.copy(_bulbWarmColor).lerp(fairyUniforms.uFairyColor.value, Math.min(0.75, fairyGlow * 0.55));
+      treeBulbLight.color.copy(_mixedTreeLightColor);
+      treeBulbLight.intensity = 5.2 * bulbPower + 1.8 * fairyGlow;
+
       const showHalos = bulbPower > 0.005;
       haloPoints.visible = showHalos;
       bulbFlarePoints.visible = showHalos;
-      lightsPoints.visible = showHalos;
+      lightsPoints.visible = fairyGlow > 0.005;
 
       foliageUniforms.uTime.value = elapsed;
       foliageUniforms.uPointerWorld.value.copy(pointerWorld);

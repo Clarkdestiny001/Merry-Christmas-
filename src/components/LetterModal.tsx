@@ -79,7 +79,7 @@ export function LetterModal({ open, onClose }: LetterModalProps) {
                   <path d="M18 11c-2.6-5.4-8.8-9.2-13.2-7.8-3.6 1.2-3.4 6.1-.4 8.7 2.4 2.1 6.7 2 10.6 1.2-3.2 1.6-6.2 4.3-5.2 7.2.9 2.6 4.8 2.1 7.2-.8.5-.6.8-1.4 1-2.2.2.8.5 1.6 1 2.2 2.4 2.9 6.3 3.4 7.2.8 1-2.9-2-5.6-5.2-7.2 3.9.8 8.2.9 10.6-1.2 3-2.6 3.2-7.5-.4-8.7-4.4-1.4-10.6 2.4-13.2 7.8z" />
                 </svg>
                 <p className="text-[11px] sm:text-xs tracking-[0.26em] text-[#e7c589]/85 font-medium">
-                  FOR THE LOVE OF MY LIFE
+                  A LITTLE CHRISTMAS MESSAGE
                 </p>
               </div>
 
@@ -88,38 +88,47 @@ export function LetterModal({ open, onClose }: LetterModalProps) {
                 id="christmas-letter-title"
                 className="font-script letter-title-glow text-[2.25rem] sm:text-[2.75rem] leading-tight mb-5"
               >
-                My Christmas Star
+                A Season of Love &amp; Joy
               </h2>
 
               {/* English Letter Body */}
               <div className="space-y-4 text-[16.5px] sm:text-[18px] leading-[1.68] text-[#f3e6d0]/92 font-serif-letter max-w-[44ch] mx-auto">
                 <p>
-                  On this magical night, as every light shimmers softly and the golden butterflies
-                  come alive among the branches, I want to remind you that you are the most
-                  beautiful gift life has ever given me.
+                  As the Christmas lights sparkle and the world fills with warmth and wonder, I just
+                  want to take a moment to wish you something truly special.
                 </p>
 
                 <p>
-                  Thank you for filling my days with warmth, genuine smiles, and moments I
-                  treasure forever. With you, every quiet instant becomes unforgettable, and every
-                  dark night finds its radiance.
+                  May this beautiful season bring happiness to your heart, peace to your home, and
+                  countless reasons to smile. May you find joy in the little things, comfort in the
+                  company of loved ones, and beautiful memories to carry with you.
+                </p>
+
+                <p>
+                  Thank you for being part of this journey called life. Whether near or far, may
+                  this Christmas remind you how special you are and how much the people around you
+                  matter.
+                </p>
+
+                <p>
+                  May the coming year open doors to new opportunities, bring unexpected blessings,
+                  and give you more reasons to laugh, grow, and dream.
                 </p>
 
                 <p className="italic text-[#ffe7be] py-1">
-                  &ldquo;Like this star at the top of the tree, your love is the light that guides
-                  my path today and always.&rdquo;
+                  May your Christmas shine as brightly as the star at the top of this tree, and may
+                  that light follow you into the New Year.
                 </p>
 
                 <p>
-                  I wish for this Christmas to find us wrapped in each other&rsquo;s arms,
-                  celebrating everything we have built and dreaming of all the Christmases still
-                  waiting for us together.
+                  Wishing you and everyone dear to you a wonderful Christmas filled with love,
+                  laughter, and unforgettable moments.
                 </p>
               </div>
 
               {/* Cursive Closing Signature */}
               <p className="font-script letter-title-glow text-[2rem] sm:text-[2.3rem] mt-6 mb-3">
-                With all my love, forever yours
+                With warmest wishes,
               </p>
 
               {/* Bottom Divider + Footer */}

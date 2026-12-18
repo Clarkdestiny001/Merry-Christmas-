@@ -3,24 +3,96 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Lightbulb, LightbulbOff, Mail, Volume2, VolumeX } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Flame, Lightbulb, LightbulbOff, Mail, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { ChristmasSceneCanvas } from './components/ChristmasSceneCanvas';
 import { LetterModal } from './components/LetterModal';
 import { PhotoMemoryModal } from './components/PhotoMemoryModal';
+import { GiftNoteModal } from './components/GiftNoteModal';
+import { FairyGlowPopover } from './components/FairyGlowPopover';
 import { ChristmasMusicEngine } from './audio/christmasMusic';
 import { FireplaceAudioEngine } from './audio/fireplaceAudio';
+import { KEEPSAKE_MEMORIES } from './data/keepsakeMemories';
+import {
+  deleteCustomMemory,
+  loadAllCustomMemories,
+  preloadHolidayImages,
+  saveCustomMemory,
+} from './utils/photoStorage';
+import type { CustomMemoriesMap } from './utils/photoStorage';
 
 export default function App() {
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
   const [isHearthActive, setIsHearthActive] = useState(false);
   const [areBulbsOn, setAreBulbsOn] = useState(true);
+  const [isFairyPanelOpen, setIsFairyPanelOpen] = useState(false);
+  const [fairyGlowEnabled, setFairyGlowEnabled] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('christmas_fairy_glow_enabled');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [fairyGlowIntensity, setFairyGlowIntensity] = useState<number>(() => {
+    try {
+      const saved = parseFloat(window.localStorage.getItem('christmas_fairy_glow_intensity') || '');
+      return Number.isFinite(saved) ? Math.min(1.6, Math.max(0.15, saved)) : 1.05;
+    } catch {
+      return 1.05;
+    }
+  });
+  const [fairyGlowColor, setFairyGlowColor] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('christmas_fairy_glow_color') || '#ffc966';
+    } catch {
+      return '#ffc966';
+    }
+  });
   const [isLetterOpen, setIsLetterOpen] = useState(false);
-  const [isMemoryOpen, setIsMemoryOpen] = useState(false);
+  const [activeMemoryId, setActiveMemoryId] = useState<string | null>(null);
+  const [customMemories, setCustomMemories] = useState<CustomMemoriesMap>({});
+  const [activeGiftIndex, setActiveGiftIndex] = useState<number | null>(null);
   const musicEngineRef = useRef<ChristmasMusicEngine | null>(null);
   const fireplaceEngineRef = useRef<FireplaceAudioEngine | null>(null);
   const musicBtnRef = useRef<HTMLButtonElement | null>(null);
+  const fairyBtnRef = useRef<HTMLButtonElement | null>(null);
   const userMutedRef = useRef(false);
+  const giftOpenTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('christmas_fairy_glow_enabled', String(fairyGlowEnabled));
+      window.localStorage.setItem('christmas_fairy_glow_intensity', String(fairyGlowIntensity));
+      window.localStorage.setItem('christmas_fairy_glow_color', fairyGlowColor);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [fairyGlowEnabled, fairyGlowIntensity, fairyGlowColor]);
+
+  useEffect(() => {
+    preloadHolidayImages(KEEPSAKE_MEMORIES.map((m) => m.defaultPhoto));
+    let cancelled = false;
+    void loadAllCustomMemories().then((entries) => {
+      if (cancelled) return;
+      setCustomMemories(entries);
+      const customUrls = Object.values(entries)
+        .map((e) => e.photo)
+        .filter((u): u is string => Boolean(u));
+      if (customUrls.length > 0) preloadHolidayImages(customUrls);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const memoryPhotos = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const mem of KEEPSAKE_MEMORIES) {
+      map[mem.id] = customMemories[mem.id]?.photo || mem.defaultPhoto;
+    }
+    return map;
+  }, [customMemories]);
 
   useEffect(() => {
     const musicEngine = new ChristmasMusicEngine();
@@ -64,6 +136,10 @@ export default function App() {
 
     return () => {
       cancelled = true;
+      if (giftOpenTimerRef.current !== null) {
+        window.clearTimeout(giftOpenTimerRef.current);
+        giftOpenTimerRef.current = null;
+      }
       removeGestureListeners();
       musicEngine.dispose();
       fireplaceEngine.dispose();
@@ -91,38 +167,117 @@ export default function App() {
     musicEngineRef.current?.playSparkleChime();
   }, []);
 
-  const handleGiftToggle = useCallback((isOpen: boolean) => {
+  const handleGiftToggle = useCallback((giftIndex: number, isOpen: boolean) => {
+    if (giftOpenTimerRef.current !== null) {
+      window.clearTimeout(giftOpenTimerRef.current);
+      giftOpenTimerRef.current = null;
+    }
     if (isOpen) {
       musicEngineRef.current?.playSparkleChime();
+      // Let the 3D lid spring open with golden sparkles right before revealing the note card
+      giftOpenTimerRef.current = window.setTimeout(() => {
+        setActiveGiftIndex(giftIndex);
+        giftOpenTimerRef.current = null;
+      }, 220);
+    } else {
+      setActiveGiftIndex((prev) => (prev === giftIndex ? null : prev));
     }
   }, []);
 
-  const handleLocketClick = useCallback(() => {
+  const handleMemoryClick = useCallback((memoryId: string) => {
     musicEngineRef.current?.playSparkleChime();
-    setIsMemoryOpen(true);
+    setActiveMemoryId(memoryId);
+  }, []);
+
+  const handleSaveMemoryPhoto = useCallback((id: string, dataUrl: string) => {
+    setCustomMemories((prev) => {
+      const nextEntry = { ...(prev[id] || {}), photo: dataUrl };
+      void saveCustomMemory(id, nextEntry);
+      return { ...prev, [id]: nextEntry };
+    });
+  }, []);
+
+  const handleSaveMemoryText = useCallback(
+    (id: string, text: { title: string; plaque: string; quote: string }) => {
+      setCustomMemories((prev) => {
+        const nextEntry = { ...(prev[id] || {}), ...text };
+        void saveCustomMemory(id, nextEntry);
+        return { ...prev, [id]: nextEntry };
+      });
+    },
+    []
+  );
+
+  const handleResetMemory = useCallback((id: string) => {
+    void deleteCustomMemory(id);
+    setCustomMemories((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
   }, []);
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#1c0f09]">
-      {/* Full-Viewport 3D Christmas Tree, Golden Spiral Aura & Glowing Butterflies */}
+      {/* Full-Viewport 3D Christmas Tree, Hanging Keepsakes & Glowing Butterflies */}
       <ChristmasSceneCanvas
         hearthEnabled={isHearthActive}
         bulbsEnabled={areBulbsOn}
-        locketOpen={isMemoryOpen}
+        fairyGlowEnabled={fairyGlowEnabled}
+        fairyGlowIntensity={fairyGlowIntensity}
+        fairyGlowColor={fairyGlowColor}
+        activeMemoryId={activeMemoryId}
+        memoryPhotos={memoryPhotos}
         onButterflyClick={handleButterflyClick}
         onGiftToggle={handleGiftToggle}
-        onLocketClick={handleLocketClick}
+        onMemoryClick={handleMemoryClick}
       />
 
-      {/* Top Center Romantic Script Title */}
+      {/* Top Center Script Title */}
       <header className="pointer-events-none fixed inset-x-0 top-5 sm:top-8 z-10 flex justify-center px-6">
         <h1 className="font-script title-christmas-glow text-center text-[clamp(2.35rem,5.5vw,4.35rem)] leading-tight tracking-wide text-balance">
-          Merry Christmas My Love
+          Merry Christmas
+          <span className="block">To You &amp; Yours</span>
         </h1>
       </header>
 
+      {/* Fairy Light Glow Popover */}
+      <FairyGlowPopover
+        open={isFairyPanelOpen}
+        enabled={fairyGlowEnabled}
+        intensity={fairyGlowIntensity}
+        colorHex={fairyGlowColor}
+        onToggleEnabled={() => setFairyGlowEnabled((prev) => !prev)}
+        onChangeIntensity={(val) => {
+          if (!fairyGlowEnabled) setFairyGlowEnabled(true);
+          setFairyGlowIntensity(val);
+        }}
+        onChangeColor={(hex) => {
+          if (!fairyGlowEnabled) setFairyGlowEnabled(true);
+          setFairyGlowColor(hex);
+        }}
+        onClose={() => setIsFairyPanelOpen(false)}
+        anchorRef={fairyBtnRef}
+      />
+
       {/* Bottom-Right Circular Glassmorphic Action Buttons */}
-      <div className="fixed bottom-5 right-5 sm:bottom-7 sm:right-7 z-20 flex items-center gap-3">
+      <div className="fixed bottom-5 right-5 sm:bottom-7 sm:right-7 z-20 flex items-center gap-2.5 sm:gap-3">
+
+        <button
+          ref={fairyBtnRef}
+          type="button"
+          onClick={() => setIsFairyPanelOpen((prev) => !prev)}
+          aria-label="Adjust fairy light glow mode"
+          aria-expanded={isFairyPanelOpen}
+          title="Fairy light glow & color"
+          className={`icon-btn w-12 h-12 ${fairyGlowEnabled || isFairyPanelOpen ? 'icon-btn-active' : ''}`}
+        >
+          <Sparkles
+            className="w-5 h-5"
+            strokeWidth={1.8}
+            style={fairyGlowEnabled ? { color: fairyGlowColor } : undefined}
+          />
+        </button>
 
         <button
           type="button"
@@ -181,8 +336,20 @@ export default function App() {
       {/* Romantic Christmas Letter Modal */}
       <LetterModal open={isLetterOpen} onClose={() => setIsLetterOpen(false)} />
 
-      {/* Keepsake Heart Locket Photo Memory Modal */}
-      <PhotoMemoryModal open={isMemoryOpen} onClose={() => setIsMemoryOpen(false)} />
+      {/* Keepsake Lockets & Hanging Tree Photos Modal */}
+      <PhotoMemoryModal
+        activeMemoryId={activeMemoryId}
+        memories={KEEPSAKE_MEMORIES}
+        customEntries={customMemories}
+        onSelectMemory={setActiveMemoryId}
+        onSavePhoto={handleSaveMemoryPhoto}
+        onSaveText={handleSaveMemoryText}
+        onResetMemory={handleResetMemory}
+        onClose={() => setActiveMemoryId(null)}
+      />
+
+      {/* Gift Box Christmas Note Modal */}
+      <GiftNoteModal giftIndex={activeGiftIndex} onClose={() => setActiveGiftIndex(null)} />
     </main>
   );
 }

@@ -10,58 +10,23 @@ export interface HeartLocketHandle {
   dispose: () => void;
 }
 
-function createHeartShape(scale: number): THREE.Shape {
+function createCircleShape(radius: number): THREE.Shape {
   const s = new THREE.Shape();
-  // Classic balanced upright heart centered near (0, 0)
-  s.moveTo(0, -0.95 * scale);
-  s.bezierCurveTo(
-    0.16 * scale,
-    -0.84 * scale,
-    1.12 * scale,
-    -0.18 * scale,
-    1.12 * scale,
-    0.42 * scale
-  );
-  s.bezierCurveTo(
-    1.12 * scale,
-    0.88 * scale,
-    0.7 * scale,
-    1.14 * scale,
-    0.32 * scale,
-    1.04 * scale
-  );
-  s.bezierCurveTo(
-    0.14 * scale,
-    0.99 * scale,
-    0.04 * scale,
-    0.84 * scale,
-    0,
-    0.72 * scale
-  );
-  s.bezierCurveTo(
-    -0.04 * scale,
-    0.84 * scale,
-    -0.14 * scale,
-    0.99 * scale,
-    -0.32 * scale,
-    1.04 * scale
-  );
-  s.bezierCurveTo(
-    -0.7 * scale,
-    1.14 * scale,
-    -1.12 * scale,
-    0.88 * scale,
-    -1.12 * scale,
-    0.42 * scale
-  );
-  s.bezierCurveTo(
-    -1.12 * scale,
-    -0.18 * scale,
-    -0.16 * scale,
-    -0.84 * scale,
-    0,
-    -0.95 * scale
-  );
+  s.absarc(0, 0, radius, 0, Math.PI * 2, false);
+  return s;
+}
+
+function createStarShape(outerR: number, innerR: number, points = 5): THREE.Shape {
+  const s = new THREE.Shape();
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2;
+    const sx = Math.cos(a) * r;
+    const sy = -Math.sin(a) * r;
+    if (i === 0) s.moveTo(sx, sy);
+    else s.lineTo(sx, sy);
+  }
+  s.closePath();
   return s;
 }
 
@@ -83,9 +48,9 @@ export function createHeartLocket(
   root.add(locketPivot);
 
   const roseGoldMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffd194,
-    emissive: 0xd98a3c,
-    emissiveIntensity: 0.34,
+    color: 0xffd788,
+    emissive: 0xd18a2d,
+    emissiveIntensity: 0.36,
     metalness: 0.88,
     roughness: 0.16,
     clearcoat: isLowPower ? 0.0 : 1.0,
@@ -93,19 +58,19 @@ export function createHeartLocket(
   });
 
   const innerFrameMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffe4b8,
-    emissive: 0xffb85c,
+    color: 0xffe9be,
+    emissive: 0xffbc58,
     emissiveIntensity: 0.65,
     metalness: 0.72,
     roughness: 0.22,
   });
 
-  const rubyGemMat = new THREE.MeshPhysicalMaterial({
-    color: 0xff3b63,
-    emissive: 0xd41c44,
-    emissiveIntensity: 0.72,
-    metalness: 0.15,
-    roughness: 0.08,
+  const emeraldInlayMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1e6f46,
+    emissive: 0x0f4c2c,
+    emissiveIntensity: 0.45,
+    metalness: 0.25,
+    roughness: 0.16,
     clearcoat: isLowPower ? 0.0 : 1.0,
   });
 
@@ -115,17 +80,17 @@ export function createHeartLocket(
 
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
-  disposables.push(roseGoldMat, innerFrameMat, rubyGemMat, memoryTintMat, hitMat);
+  disposables.push(roseGoldMat, innerFrameMat, emeraldInlayMat, memoryTintMat, hitMat);
 
-  // Back body of the heart locket
-  const outerHeartShape = createHeartShape(0.16);
-  const backGeo = new THREE.ExtrudeGeometry(outerHeartShape, {
+  // Back body of the round holiday medallion locket
+  const outerShape = createCircleShape(0.16);
+  const backGeo = new THREE.ExtrudeGeometry(outerShape, {
     depth: 0.028,
     bevelEnabled: true,
     bevelThickness: 0.016,
     bevelSize: 0.014,
     bevelSegments: 4,
-    curveSegments: 24,
+    curveSegments: 32,
   });
   backGeo.translate(0, 0, -0.028);
 
@@ -134,64 +99,79 @@ export function createHeartLocket(
   locketPivot.add(backMesh);
 
   // Glowing golden inner portrait recess revealed when hinged lid swings open
-  const innerHeartShape = createHeartShape(0.125);
-  const innerGeo = new THREE.ShapeGeometry(innerHeartShape, 20);
+  const innerShape = createCircleShape(0.128);
+  const innerGeo = new THREE.ShapeGeometry(innerShape, 28);
   const innerPortrait = new THREE.Mesh(innerGeo, memoryTintMat);
   innerPortrait.position.z = 0.018;
   locketPivot.add(innerPortrait);
 
-  const innerRimGeo = new THREE.ExtrudeGeometry(innerHeartShape, {
+  const innerRimGeo = new THREE.ExtrudeGeometry(innerShape, {
     depth: 0.006,
     bevelEnabled: false,
-    curveSegments: 20,
+    curveSegments: 28,
   });
   const innerRim = new THREE.Mesh(innerRimGeo, innerFrameMat);
   innerRim.position.z = 0.012;
   locketPivot.add(innerRim);
 
-  // Hinged front locket lid (pivoted on left curve edge so it opens like a real keepsake locket)
-  const hingeX = -0.175;
+  // Hinged front medallion lid (pivoted on left rim so it opens like a vintage pocket keepsake)
+  const hingeX = -0.17;
   const lidPivot = new THREE.Group();
   lidPivot.position.set(hingeX, 0, 0.016);
 
-  const frontGeo = new THREE.ExtrudeGeometry(outerHeartShape, {
+  const frontGeo = new THREE.ExtrudeGeometry(outerShape, {
     depth: 0.018,
     bevelEnabled: true,
     bevelThickness: 0.016,
     bevelSize: 0.014,
     bevelSegments: 4,
-    curveSegments: 24,
+    curveSegments: 32,
   });
   const frontMesh = new THREE.Mesh(frontGeo, roseGoldMat);
   frontMesh.position.set(-hingeX, 0, 0);
   frontMesh.castShadow = !isLowPower;
   lidPivot.add(frontMesh);
 
-  // Center heart-ruby inlay gem + filigree ring on front cover
-  const gemShape = createHeartShape(0.055);
+  // Deep emerald enamel circular face inlay on front cover
+  const inlayShape = createCircleShape(0.118);
+  const inlayGeo = new THREE.ExtrudeGeometry(inlayShape, {
+    depth: 0.008,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.003,
+    bevelSegments: 2,
+    curveSegments: 28,
+  });
+  const inlayMesh = new THREE.Mesh(inlayGeo, emeraldInlayMat);
+  inlayMesh.position.set(-hingeX, 0, 0.028);
+  lidPivot.add(inlayMesh);
+
+  // Raised glowing golden 5-point Christmas star emblem centered on the front lid
+  const gemShape = createStarShape(0.088, 0.036, 5);
   const gemGeo = new THREE.ExtrudeGeometry(gemShape, {
     depth: 0.01,
     bevelEnabled: true,
     bevelThickness: 0.006,
-    bevelSize: 0.005,
+    bevelSize: 0.004,
     bevelSegments: 2,
-    curveSegments: 16,
+    curveSegments: 12,
   });
-  const gemMesh = new THREE.Mesh(gemGeo, rubyGemMat);
-  gemMesh.position.set(-hingeX, 0.012, 0.028);
+  const gemMesh = new THREE.Mesh(gemGeo, innerFrameMat);
+  gemMesh.position.set(-hingeX, 0, 0.036);
   lidPivot.add(gemMesh);
 
   locketPivot.add(lidPivot);
+  disposables.push(inlayGeo);
 
   // Top bail ring & delicate golden suspension thread
   const bailGeo = new THREE.TorusGeometry(0.028, 0.007, 10, 20);
   const bailMesh = new THREE.Mesh(bailGeo, roseGoldMat);
-  bailMesh.position.set(0, 0.145, 0);
+  bailMesh.position.set(0, 0.195, 0);
   locketPivot.add(bailMesh);
 
   const threadGeo = new THREE.CylinderGeometry(0.003, 0.003, 0.24, 6);
   const threadMesh = new THREE.Mesh(threadGeo, innerFrameMat);
-  threadMesh.position.set(0, 0.275, 0);
+  threadMesh.position.set(0, 0.32, 0);
   locketPivot.add(threadMesh);
 
   // Soft warm golden-rose halo behind the floating locket
@@ -354,8 +334,9 @@ export function createHeartLocket(
       lidPivot.rotation.y = -openAmount * 1.48;
 
       const glowPulse = 0.88 + 0.12 * Math.sin(elapsed * 2.6);
-      roseGoldMat.emissiveIntensity = (0.34 + hoverAmount * 0.28 + openAmount * 0.2) * glowPulse;
-      rubyGemMat.emissiveIntensity = (0.72 + hoverAmount * 0.45) * glowPulse;
+      roseGoldMat.emissiveIntensity = (0.36 + hoverAmount * 0.28 + openAmount * 0.2) * glowPulse;
+      emeraldInlayMat.emissiveIntensity = (0.45 + hoverAmount * 0.35) * glowPulse;
+      innerFrameMat.emissiveIntensity = (0.65 + hoverAmount * 0.42) * glowPulse;
       auraMat.opacity = (0.18 + hoverAmount * 0.2 + openAmount * 0.16) * glowPulse;
       auraSprite.scale.setScalar(0.84 + hoverAmount * 0.22 + openAmount * 0.15);
       if (locketLight) {

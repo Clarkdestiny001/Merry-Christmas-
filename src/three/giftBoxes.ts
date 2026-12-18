@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { createGiftWrapTexture } from './textures';
 
+export interface GiftToggleResult {
+  index: number;
+  isOpen: boolean;
+}
+
 export interface GiftBoxSystemHandle {
   group: THREE.Group;
   hitProxies: THREE.Object3D[];
   setHovered: (proxy: THREE.Object3D | null) => void;
-  toggleGift: (proxy: THREE.Object3D) => boolean;
+  toggleGift: (proxy: THREE.Object3D) => GiftToggleResult | null;
   update: (delta: number, elapsed: number) => void;
   dispose: () => void;
 }
@@ -476,7 +481,7 @@ export function createGiftBoxSystem(
     },
     toggleGift: (proxy: THREE.Object3D) => {
       const idx = proxy.userData.giftIndex as number | undefined;
-      if (idx === undefined || !agents[idx]) return false;
+      if (idx === undefined || !agents[idx]) return null;
       const agent = agents[idx];
       agent.isOpen = !agent.isOpen;
       agent.hopTimer = 1.0;
@@ -487,7 +492,7 @@ export function createGiftBoxSystem(
           spawnSparkle(_tmpWorldPos, 0.26, 0.62, 1.05 + Math.random() * 0.45);
         }
       }
-      return agent.isOpen;
+      return { index: idx, isOpen: agent.isOpen };
     },
     update: (delta: number, elapsed: number) => {
       const dt = Math.min(Math.max(delta, 0.001), 0.1);

@@ -19,14 +19,20 @@ import { createChristmasTree } from '../three/christmasTree';
 import { createButterflySystem } from '../three/butterflies';
 import { createGiftBoxSystem } from '../three/giftBoxes';
 import { createHeartLocket } from '../three/heartLocket';
+import { createHangingGallery } from '../three/hangingGallery';
+import { KEEPSAKE_MEMORIES } from '../data/keepsakeMemories';
 
 interface ChristmasSceneCanvasProps {
   hearthEnabled?: boolean;
   bulbsEnabled?: boolean;
-  locketOpen?: boolean;
+  fairyGlowEnabled?: boolean;
+  fairyGlowIntensity?: number;
+  fairyGlowColor?: string;
+  activeMemoryId?: string | null;
+  memoryPhotos?: Record<string, string>;
   onButterflyClick?: () => void;
-  onGiftToggle?: (isOpen: boolean) => void;
-  onLocketClick?: () => void;
+  onGiftToggle?: (giftIndex: number, isOpen: boolean) => void;
+  onMemoryClick?: (memoryId: string) => void;
 }
 
 function detectSoftwareWebGL(): boolean {
@@ -54,25 +60,42 @@ function detectMobileDevice(): boolean {
 export function ChristmasSceneCanvas({
   hearthEnabled = false,
   bulbsEnabled = true,
-  locketOpen = false,
+  fairyGlowEnabled = true,
+  fairyGlowIntensity = 1.0,
+  fairyGlowColor = '#ffc966',
+  activeMemoryId = null,
+  memoryPhotos = {},
   onButterflyClick,
   onGiftToggle,
-  onLocketClick,
+  onMemoryClick,
 }: ChristmasSceneCanvasProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const hearthEnabledRef = useRef(hearthEnabled);
   hearthEnabledRef.current = hearthEnabled;
   const bulbsEnabledRef = useRef(bulbsEnabled);
   bulbsEnabledRef.current = bulbsEnabled;
-  const locketOpenRef = useRef(locketOpen);
-  locketOpenRef.current = locketOpen;
+  const fairyGlowEnabledRef = useRef(fairyGlowEnabled);
+  fairyGlowEnabledRef.current = fairyGlowEnabled;
+  const fairyGlowIntensityRef = useRef(fairyGlowIntensity);
+  fairyGlowIntensityRef.current = fairyGlowIntensity;
+  const fairyGlowColorRef = useRef(fairyGlowColor);
+  fairyGlowColorRef.current = fairyGlowColor;
+  const activeMemoryIdRef = useRef(activeMemoryId);
+  activeMemoryIdRef.current = activeMemoryId;
+  const memoryPhotosRef = useRef(memoryPhotos);
+  memoryPhotosRef.current = memoryPhotos;
+  const galleryRef = useRef<ReturnType<typeof createHangingGallery> | null>(null);
   const onButterflyClickRef = useRef(onButterflyClick);
   onButterflyClickRef.current = onButterflyClick;
   const onGiftToggleRef = useRef(onGiftToggle);
   onGiftToggleRef.current = onGiftToggle;
-  const onLocketClickRef = useRef(onLocketClick);
-  onLocketClickRef.current = onLocketClick;
+  const onMemoryClickRef = useRef(onMemoryClick);
+  onMemoryClickRef.current = onMemoryClick;
   const [contextLost, setContextLost] = useState(false);
+
+  useEffect(() => {
+    galleryRef.current?.updatePhotos(memoryPhotos);
+  }, [memoryPhotos]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -316,6 +339,7 @@ export function ChristmasSceneCanvas({
     scene.add(hearthEmbers);
     let hearthStrength = 0;
     let bulbPower = bulbsEnabledRef.current ? 1.0 : 0.0;
+    let fairyGlowValue = fairyGlowEnabledRef.current ? fairyGlowIntensityRef.current : 0.0;
 
     // 360-Degree Cozy Burgundy Velvet Drapes & Walnut Wainscot Holiday Parlor Backdrop
     const curtainGeo = new THREE.CylinderGeometry(24.0, 24.0, 21.0, 64, 1, true);
@@ -353,7 +377,18 @@ export function ChristmasSceneCanvas({
     scene.add(giftSystem.group);
 
     const heartLocket = createHeartLocket(softGlowTexture, pixelRatio, isLowPower);
+    heartLocket.hitProxy.userData.memoryId = 'locket-1';
     scene.add(heartLocket.group);
+
+    const hangingGallery = createHangingGallery(
+      KEEPSAKE_MEMORIES,
+      softGlowTexture,
+      pixelRatio,
+      isLowPower
+    );
+    hangingGallery.updatePhotos(memoryPhotosRef.current);
+    galleryRef.current = hangingGallery;
+    scene.add(hangingGallery.group);
 
     // OrbitControls
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -411,6 +446,7 @@ export function ChristmasSceneCanvas({
 
     const raycastTargets: THREE.Object3D[] = [
       heartLocket.hitProxy,
+      ...hangingGallery.hitProxies,
       ...butterflySystem.hitProxies,
       ...giftSystem.hitProxies,
       treeProxyMesh,
@@ -429,6 +465,7 @@ export function ChristmasSceneCanvas({
         pointerTargetStrength = 0;
         giftSystem.setHovered(null);
         heartLocket.setHovered(false);
+        hangingGallery.setHoveredId(null);
         renderer.domElement.style.cursor = 'grabbing';
         return;
       }
@@ -447,20 +484,23 @@ export function ChristmasSceneCanvas({
         const hit = hits[0];
         const isButterfly = hit.object.layers.isEnabled(1);
         const isGift = hit.object.layers.isEnabled(3);
-        const isLocket = hit.object.layers.isEnabled(4);
+        const isMemory = hit.object.layers.isEnabled(4);
+        const hoveredMemoryId = isMemory ? (hit.object.userData.memoryId as string | undefined) : undefined;
         giftSystem.setHovered(isGift ? hit.object : null);
-        heartLocket.setHovered(isLocket);
+        heartLocket.setHovered(hoveredMemoryId === 'locket-1');
+        hangingGallery.setHoveredId(hoveredMemoryId && hoveredMemoryId !== 'locket-1' ? hoveredMemoryId : null);
 
-        if (isGift || isLocket) {
+        if (isGift || isMemory) {
           pointerTargetStrength = 0.0;
         } else {
           pointerWorld.copy(hit.point);
           pointerTargetStrength = 1.0;
         }
-        renderer.domElement.style.cursor = isButterfly || isGift || isLocket ? 'pointer' : 'grab';
+        renderer.domElement.style.cursor = isButterfly || isGift || isMemory ? 'pointer' : 'grab';
       } else {
         giftSystem.setHovered(null);
         heartLocket.setHovered(false);
+        hangingGallery.setHoveredId(null);
         pointerTargetStrength = 0.0;
         renderer.domElement.style.cursor = isUserInteracting ? 'grabbing' : 'grab';
       }
@@ -470,6 +510,7 @@ export function ChristmasSceneCanvas({
       pointerTargetStrength = 0;
       giftSystem.setHovered(null);
       heartLocket.setHovered(false);
+      hangingGallery.setHoveredId(null);
       renderer.domElement.style.cursor = 'default';
     };
 
@@ -493,13 +534,19 @@ export function ChristmasSceneCanvas({
       if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 7) return;
       updateNdc(e.clientX, e.clientY);
 
-      // Check floating heart locket ornament first (Layer 4)
+      // Check hanging keepsake lockets & photo frames (Layer 4)
       raycaster.layers.set(4);
       raycaster.setFromCamera(pointerNdc, camera);
-      const locketHits = raycaster.intersectObject(heartLocket.hitProxy, false);
-      if (locketHits.length > 0) {
-        heartLocket.triggerOpenBurst();
-        onLocketClickRef.current?.();
+      const memoryTargets = [heartLocket.hitProxy, ...hangingGallery.hitProxies];
+      const memoryHits = raycaster.intersectObjects(memoryTargets, false);
+      if (memoryHits.length > 0) {
+        const memoryId = (memoryHits[0].object.userData.memoryId as string | undefined) || 'locket-1';
+        if (memoryId === 'locket-1') {
+          heartLocket.triggerOpenBurst();
+        } else {
+          hangingGallery.triggerBurst(memoryId);
+        }
+        onMemoryClickRef.current?.(memoryId);
         return;
       }
 
@@ -507,8 +554,10 @@ export function ChristmasSceneCanvas({
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(giftSystem.hitProxies, false);
       if (hits.length > 0) {
-        const opened = giftSystem.toggleGift(hits[0].object);
-        onGiftToggleRef.current?.(opened);
+        const result = giftSystem.toggleGift(hits[0].object);
+        if (result) {
+          onGiftToggleRef.current?.(result.index, result.isOpen);
+        }
       }
     };
 
@@ -562,19 +611,30 @@ export function ChristmasSceneCanvas({
 
       pointerStrength = THREE.MathUtils.damp(pointerStrength, pointerTargetStrength, 6.0, dt);
       bulbPower = THREE.MathUtils.damp(bulbPower, bulbsEnabledRef.current ? 1.0 : 0.0, 8.5, dt);
+      const fairyTarget = fairyGlowEnabledRef.current ? fairyGlowIntensityRef.current : 0.0;
+      fairyGlowValue = THREE.MathUtils.damp(fairyGlowValue, fairyTarget, 7.5, dt);
 
-      hemiLight.intensity = THREE.MathUtils.lerp(0.24, 0.62, bulbPower);
+      hemiLight.intensity = THREE.MathUtils.lerp(0.24, 0.62, bulbPower) + fairyGlowValue * 0.08;
       keyLight.intensity = THREE.MathUtils.lerp(0.82, 1.48, bulbPower);
       rimLight.intensity = THREE.MathUtils.lerp(0.32, 0.64, bulbPower);
       curtainMat.emissiveIntensity = THREE.MathUtils.lerp(0.30, 0.62, bulbPower);
       glowPoolMat.opacity = THREE.MathUtils.lerp(0.18, 0.62, bulbPower);
 
       controls.update();
-      christmasTree.update(elapsed, pointerWorld, pointerStrength, bulbPower);
+      christmasTree.update(
+        elapsed,
+        pointerWorld,
+        pointerStrength,
+        bulbPower,
+        fairyGlowValue,
+        fairyGlowColorRef.current
+      );
       butterflySystem.update(delta, elapsed, pointerWorld, pointerStrength);
       giftSystem.update(delta, elapsed);
-      heartLocket.setOpen(Boolean(locketOpenRef.current));
+      heartLocket.setOpen(activeMemoryIdRef.current === 'locket-1');
       heartLocket.update(delta, elapsed);
+      hangingGallery.setOpenId(activeMemoryIdRef.current);
+      hangingGallery.update(delta, elapsed);
 
       // Smoothly ramp & flicker warm hearth glow
       const hearthTarget = hearthEnabledRef.current ? 1.0 : 0.0;
@@ -635,6 +695,8 @@ export function ChristmasSceneCanvas({
       butterflySystem.dispose();
       giftSystem.dispose();
       heartLocket.dispose();
+      hangingGallery.dispose();
+      galleryRef.current = null;
       floorGeo.dispose();
       floorMat.dispose();
       rugGeo.dispose();
