@@ -43,6 +43,14 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
+function detectMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return (
+    /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|Opera Mini/i.test(navigator.userAgent || '') ||
+    (navigator.maxTouchPoints > 1 && typeof window !== 'undefined' && window.innerWidth <= 1024)
+  );
+}
+
 export function ChristmasSceneCanvas({
   hearthEnabled = false,
   bulbsEnabled = true,
@@ -71,6 +79,8 @@ export function ChristmasSceneCanvas({
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareWebGL();
+    const isMobile = detectMobileDevice();
+    const isLowPower = isSoftwareGl || isMobile;
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia &&
@@ -78,7 +88,11 @@ export function ChristmasSceneCanvas({
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    const pixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    const pixelRatio = isSoftwareGl
+      ? 1
+      : isMobile
+        ? Math.min(window.devicePixelRatio || 1, 1.75)
+        : Math.min(window.devicePixelRatio || 1, 2);
 
     // Scene (warm candlelit mahogany parlor ambiance)
     const scene = new THREE.Scene();
@@ -109,7 +123,7 @@ export function ChristmasSceneCanvas({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.enabled = !isLowPower;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
@@ -135,12 +149,12 @@ export function ChristmasSceneCanvas({
     pmremGenerator.dispose();
 
     // 3-Point Warm Candlelit Parlor Lighting
-    const hemiLight = new THREE.HemisphereLight(0xffcca0, 0x361b0e, 0.55);
+    const hemiLight = new THREE.HemisphereLight(0xffcca0, 0x160904, 0.44);
     scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(0xffe1b0, 1.25);
     keyLight.position.set(4.5, 8.2, 5.2);
-    if (!isSoftwareGl) {
+    if (!isLowPower) {
       keyLight.castShadow = true;
       keyLight.shadow.mapSize.set(1024, 1024);
       keyLight.shadow.camera.near = 1;
@@ -176,15 +190,15 @@ export function ChristmasSceneCanvas({
     // Warm Hardwood Parlor Floor + Woven Tree Rug + Candlelit Glow Pool
     const floorGeo = new THREE.CircleGeometry(28, 64);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x1b0f08,
-      roughness: 0.76,
-      metalness: 0.04,
-      envMapIntensity: 0.15,
+      color: 0x110805,
+      roughness: 0.86,
+      metalness: 0.02,
+      envMapIntensity: 0.04,
     });
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.rotation.x = -Math.PI / 2;
     floorMesh.position.y = 0;
-    floorMesh.receiveShadow = true;
+    floorMesh.receiveShadow = !isLowPower;
     scene.add(floorMesh);
 
     const rugGeo = new THREE.CircleGeometry(2.65, 64);
@@ -192,25 +206,25 @@ export function ChristmasSceneCanvas({
       map: rugTexture,
       roughness: 0.94,
       metalness: 0.01,
-      envMapIntensity: 0.1,
+      envMapIntensity: 0.08,
       transparent: true,
     });
     const rugMesh = new THREE.Mesh(rugGeo, rugMat);
     rugMesh.rotation.x = -Math.PI / 2;
-    rugMesh.position.y = 0.012;
-    rugMesh.receiveShadow = true;
+    rugMesh.position.y = 0.018;
+    rugMesh.receiveShadow = !isLowPower;
     scene.add(rugMesh);
 
     const glowPoolGeo = new THREE.PlaneGeometry(7.2, 7.2);
     const glowPoolMat = new THREE.MeshBasicMaterial({
       map: floorGlowTexture,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.36,
       depthWrite: false,
     });
     const glowPool = new THREE.Mesh(glowPoolGeo, glowPoolMat);
     glowPool.rotation.x = -Math.PI / 2;
-    glowPool.position.y = 0.022;
+    glowPool.position.y = 0.007;
     scene.add(glowPool);
 
     // Warm Flickering Hearth Glow Rig (off-frame lower-left fireplace illumination)
@@ -321,7 +335,7 @@ export function ChristmasSceneCanvas({
 
     // Build Hero 3D Christmas Tree & Glowing Golden Butterflies
     const christmasTree = createChristmasTree(
-      { softGlowTexture, starFlareTexture, pineBoughTexture },
+      { softGlowTexture, starFlareTexture, pineBoughTexture, isLowPower },
       pixelRatio
     );
     scene.add(christmasTree.group);
@@ -330,14 +344,15 @@ export function ChristmasSceneCanvas({
       wingTexture,
       softGlowTexture,
       pixelRatio,
-      christmasTree.perchAnchors
+      christmasTree.perchAnchors,
+      isLowPower
     );
     scene.add(butterflySystem.group);
 
-    const giftSystem = createGiftBoxSystem(softGlowTexture, pixelRatio, isSoftwareGl);
+    const giftSystem = createGiftBoxSystem(softGlowTexture, pixelRatio, isLowPower);
     scene.add(giftSystem.group);
 
-    const heartLocket = createHeartLocket(softGlowTexture, pixelRatio, isSoftwareGl);
+    const heartLocket = createHeartLocket(softGlowTexture, pixelRatio, isLowPower);
     scene.add(heartLocket.group);
 
     // OrbitControls
@@ -365,10 +380,10 @@ export function ChristmasSceneCanvas({
     controls.addEventListener('start', onControlStart);
     controls.addEventListener('end', onControlEnd);
 
-    // Post-processing Bloom on GPU only
+    // Post-processing Bloom on desktop GPU only (skipped on mobile/Android for smooth 60fps)
     let composer: EffectComposer | null = null;
     let bloomPass: UnrealBloomPass | null = null;
-    if (!isSoftwareGl) {
+    if (!isLowPower) {
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
       bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.36, 0.48, 0.78);
@@ -408,6 +423,7 @@ export function ChristmasSceneCanvas({
     };
 
     const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
       updateNdc(e.clientX, e.clientY);
       if (isUserInteracting) {
         pointerTargetStrength = 0;
@@ -546,6 +562,12 @@ export function ChristmasSceneCanvas({
 
       pointerStrength = THREE.MathUtils.damp(pointerStrength, pointerTargetStrength, 6.0, dt);
       bulbPower = THREE.MathUtils.damp(bulbPower, bulbsEnabledRef.current ? 1.0 : 0.0, 8.5, dt);
+
+      hemiLight.intensity = THREE.MathUtils.lerp(0.24, 0.62, bulbPower);
+      keyLight.intensity = THREE.MathUtils.lerp(0.82, 1.48, bulbPower);
+      rimLight.intensity = THREE.MathUtils.lerp(0.32, 0.64, bulbPower);
+      curtainMat.emissiveIntensity = THREE.MathUtils.lerp(0.30, 0.62, bulbPower);
+      glowPoolMat.opacity = THREE.MathUtils.lerp(0.18, 0.62, bulbPower);
 
       controls.update();
       christmasTree.update(elapsed, pointerWorld, pointerStrength, bulbPower);

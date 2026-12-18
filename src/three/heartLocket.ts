@@ -68,7 +68,7 @@ function createHeartShape(scale: number): THREE.Shape {
 export function createHeartLocket(
   softGlowTexture: THREE.Texture,
   pixelRatio: number,
-  isSoftwareGl: boolean
+  isLowPower: boolean
 ): HeartLocketHandle {
   const group = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
@@ -88,7 +88,7 @@ export function createHeartLocket(
     emissiveIntensity: 0.34,
     metalness: 0.88,
     roughness: 0.16,
-    clearcoat: 1.0,
+    clearcoat: isLowPower ? 0.0 : 1.0,
     clearcoatRoughness: 0.08,
   });
 
@@ -106,7 +106,7 @@ export function createHeartLocket(
     emissiveIntensity: 0.72,
     metalness: 0.15,
     roughness: 0.08,
-    clearcoat: 1.0,
+    clearcoat: isLowPower ? 0.0 : 1.0,
   });
 
   const memoryTintMat = new THREE.MeshBasicMaterial({
@@ -130,7 +130,7 @@ export function createHeartLocket(
   backGeo.translate(0, 0, -0.028);
 
   const backMesh = new THREE.Mesh(backGeo, roseGoldMat);
-  backMesh.castShadow = !isSoftwareGl;
+  backMesh.castShadow = !isLowPower;
   locketPivot.add(backMesh);
 
   // Glowing golden inner portrait recess revealed when hinged lid swings open
@@ -164,7 +164,7 @@ export function createHeartLocket(
   });
   const frontMesh = new THREE.Mesh(frontGeo, roseGoldMat);
   frontMesh.position.set(-hingeX, 0, 0);
-  frontMesh.castShadow = !isSoftwareGl;
+  frontMesh.castShadow = !isLowPower;
   lidPivot.add(frontMesh);
 
   // Center heart-ruby inlay gem + filigree ring on front cover
@@ -207,9 +207,12 @@ export function createHeartLocket(
   auraSprite.scale.set(0.86, 0.86, 1);
   locketPivot.add(auraSprite);
 
-  const locketLight = new THREE.PointLight(0xffbf75, 0.52, 2.1, 1.8);
-  locketLight.position.set(0, 0, 0.14);
-  locketPivot.add(locketLight);
+  let locketLight: THREE.PointLight | null = null;
+  if (!isLowPower) {
+    locketLight = new THREE.PointLight(0xffbf75, 0.52, 2.1, 1.8);
+    locketLight.position.set(0, 0, 0.14);
+    locketPivot.add(locketLight);
+  }
 
   // Invisible click/hover hit proxy on Layer 4
   const hitGeo = new THREE.SphereGeometry(0.32, 12, 12);
@@ -264,7 +267,7 @@ export function createHeartLocket(
         vLife = aLife;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
-        gl_PointSize = aSize * uPixelRatio * (18.0 / max(-mvPosition.z, 1.5)) * clamp(aLife, 0.0, 1.0);
+        gl_PointSize = clamp(aSize * uPixelRatio * (145.0 / max(-mvPosition.z, 1.5)) * clamp(aLife, 0.0, 1.0), 0.0, 8.5 * uPixelRatio);
       }
     `,
     fragmentShader: /* glsl */ `
@@ -353,9 +356,11 @@ export function createHeartLocket(
       const glowPulse = 0.88 + 0.12 * Math.sin(elapsed * 2.6);
       roseGoldMat.emissiveIntensity = (0.34 + hoverAmount * 0.28 + openAmount * 0.2) * glowPulse;
       rubyGemMat.emissiveIntensity = (0.72 + hoverAmount * 0.45) * glowPulse;
-      auraMat.opacity = (0.26 + hoverAmount * 0.22 + openAmount * 0.18) * glowPulse;
+      auraMat.opacity = (0.18 + hoverAmount * 0.2 + openAmount * 0.16) * glowPulse;
       auraSprite.scale.setScalar(0.84 + hoverAmount * 0.22 + openAmount * 0.15);
-      locketLight.intensity = (0.48 + hoverAmount * 0.55 + openAmount * 0.45) * glowPulse;
+      if (locketLight) {
+        locketLight.intensity = (0.48 + hoverAmount * 0.55 + openAmount * 0.45) * glowPulse;
+      }
 
       emitTimer += dt;
       if (emitTimer >= 0.22 && (hoverAmount > 0.2 || openAmount > 0.2 || Math.random() > 0.65)) {
@@ -363,17 +368,21 @@ export function createHeartLocket(
         spawnSparkle(0.24, 0.2, 0.85);
       }
 
+      let anySparkleAlive = false;
       for (let i = 0; i < sparkleCount; i++) {
         if (sLife[i] > 0) {
+          anySparkleAlive = true;
           sLife[i] = Math.max(0, sLife[i] - dt * 0.9);
           sPos[i * 3] += sVel[i * 3] * dt;
           sPos[i * 3 + 1] += sVel[i * 3 + 1] * dt;
           sPos[i * 3 + 2] += sVel[i * 3 + 2] * dt;
         }
       }
-      sparkleGeo.attributes.position.needsUpdate = true;
-      sparkleGeo.attributes.aLife.needsUpdate = true;
-      sparkleGeo.attributes.aSize.needsUpdate = true;
+      if (anySparkleAlive) {
+        sparkleGeo.attributes.position.needsUpdate = true;
+        sparkleGeo.attributes.aLife.needsUpdate = true;
+        sparkleGeo.attributes.aSize.needsUpdate = true;
+      }
     },
     dispose: () => {
       for (const d of disposables) {

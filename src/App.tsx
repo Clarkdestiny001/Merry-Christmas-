@@ -19,13 +19,52 @@ export default function App() {
   const [isMemoryOpen, setIsMemoryOpen] = useState(false);
   const musicEngineRef = useRef<ChristmasMusicEngine | null>(null);
   const fireplaceEngineRef = useRef<FireplaceAudioEngine | null>(null);
+  const musicBtnRef = useRef<HTMLButtonElement | null>(null);
+  const userMutedRef = useRef(false);
 
   useEffect(() => {
     const musicEngine = new ChristmasMusicEngine();
     const fireplaceEngine = new FireplaceAudioEngine();
     musicEngineRef.current = musicEngine;
     fireplaceEngineRef.current = fireplaceEngine;
+
+    let cancelled = false;
+
+    const removeGestureListeners = () => {
+      window.removeEventListener('pointerdown', unlockOnGesture);
+      window.removeEventListener('keydown', unlockOnGesture);
+    };
+
+    const unlockOnGesture = (e: Event) => {
+      if (cancelled || userMutedRef.current || musicEngine.isPlaying()) {
+        removeGestureListeners();
+        return;
+      }
+      const target = e.target as Node | null;
+      if (musicBtnRef.current && target && musicBtnRef.current.contains(target)) {
+        return;
+      }
+      void musicEngine.play().then((started) => {
+        if (!cancelled && started) {
+          setIsMusicPlaying(true);
+          removeGestureListeners();
+        }
+      });
+    };
+
+    void musicEngine.play().then((started) => {
+      if (cancelled) return;
+      if (started) {
+        setIsMusicPlaying(true);
+      } else {
+        window.addEventListener('pointerdown', unlockOnGesture);
+        window.addEventListener('keydown', unlockOnGesture);
+      }
+    });
+
     return () => {
+      cancelled = true;
+      removeGestureListeners();
       musicEngine.dispose();
       fireplaceEngine.dispose();
       musicEngineRef.current = null;
@@ -37,6 +76,7 @@ export default function App() {
     const engine = musicEngineRef.current;
     if (!engine) return;
     const playing = await engine.toggle();
+    userMutedRef.current = !playing;
     setIsMusicPlaying(playing);
   }, []);
 
@@ -111,6 +151,7 @@ export default function App() {
         </button>
 
         <button
+          ref={musicBtnRef}
           type="button"
           onClick={handleToggleMusic}
           aria-label={isMusicPlaying ? 'Mute Christmas music' : 'Play Christmas music'}

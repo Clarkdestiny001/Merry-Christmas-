@@ -31,7 +31,7 @@ interface GiftAgent {
   keepsake: THREE.Mesh;
   keepsakeHalo: THREE.Sprite;
   innerGlowMesh: THREE.Mesh;
-  innerLight: THREE.PointLight;
+  innerLight: THREE.PointLight | null;
   ribbonMat: THREE.MeshPhysicalMaterial;
   floorHaloMat: THREE.MeshBasicMaterial;
   hitProxy: THREE.Mesh;
@@ -74,7 +74,7 @@ function createSculptedBow(ribbonMat: THREE.Material, scaleFactor: number): THRE
 export function createGiftBoxSystem(
   softGlowTexture: THREE.Texture,
   pixelRatio: number,
-  isSoftwareGl: boolean
+  isLowPower: boolean
 ): GiftBoxSystemHandle {
   const group = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
@@ -167,7 +167,7 @@ export function createGiftBoxSystem(
 
   specs.forEach((spec, idx) => {
     const root = new THREE.Group();
-    root.position.set(spec.x, 0.015, spec.z);
+    root.position.set(spec.x, 0.02, spec.z);
     root.rotation.y = spec.rotY;
 
     const bodyGroup = new THREE.Group();
@@ -192,7 +192,7 @@ export function createGiftBoxSystem(
       emissiveIntensity: 0.34,
       roughness: 0.24,
       metalness: 0.48,
-      clearcoat: 0.7,
+      clearcoat: isLowPower ? 0.0 : 0.7,
       clearcoatRoughness: 0.18,
     });
     const innerGlowMat = new THREE.MeshBasicMaterial({
@@ -206,7 +206,7 @@ export function createGiftBoxSystem(
       emissiveIntensity: 1.15,
       roughness: 0.12,
       metalness: 0.75,
-      clearcoat: 1.0,
+      clearcoat: isLowPower ? 0.0 : 1.0,
     });
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
@@ -225,27 +225,27 @@ export function createGiftBoxSystem(
 
     const bottomMesh = new THREE.Mesh(bottomGeo, wrapMat);
     bottomMesh.position.y = wallT * 0.5;
-    bottomMesh.receiveShadow = true;
+    bottomMesh.receiveShadow = !isLowPower;
 
     const frontWall = new THREE.Mesh(frontBackWallGeo, wrapMat);
     frontWall.position.set(0, baseH * 0.5, d * 0.5 - wallT * 0.5);
-    frontWall.castShadow = !isSoftwareGl;
-    frontWall.receiveShadow = true;
+    frontWall.castShadow = !isLowPower;
+    frontWall.receiveShadow = !isLowPower;
 
     const backWall = new THREE.Mesh(frontBackWallGeo, wrapMat);
     backWall.position.set(0, baseH * 0.5, -d * 0.5 + wallT * 0.5);
-    backWall.castShadow = !isSoftwareGl;
-    backWall.receiveShadow = true;
+    backWall.castShadow = !isLowPower;
+    backWall.receiveShadow = !isLowPower;
 
     const leftWall = new THREE.Mesh(sideWallGeo, wrapMat);
     leftWall.position.set(-w * 0.5 + wallT * 0.5, baseH * 0.5, 0);
-    leftWall.castShadow = !isSoftwareGl;
-    leftWall.receiveShadow = true;
+    leftWall.castShadow = !isLowPower;
+    leftWall.receiveShadow = !isLowPower;
 
     const rightWall = new THREE.Mesh(sideWallGeo, wrapMat);
     rightWall.position.set(w * 0.5 - wallT * 0.5, baseH * 0.5, 0);
-    rightWall.castShadow = !isSoftwareGl;
-    rightWall.receiveShadow = true;
+    rightWall.castShadow = !isLowPower;
+    rightWall.receiveShadow = !isLowPower;
 
     const innerCavityFloor = new THREE.Mesh(innerPadGeo, innerVelvetMat);
     innerCavityFloor.rotation.x = -Math.PI / 2;
@@ -287,8 +287,8 @@ export function createGiftBoxSystem(
     const lidGeo = new THREE.BoxGeometry(w + 0.036, lidH, d + 0.036);
     const lidMesh = new THREE.Mesh(lidGeo, wrapMat);
     lidMesh.position.set(0, lidH * 0.25, d * 0.5);
-    lidMesh.castShadow = !isSoftwareGl;
-    lidMesh.receiveShadow = true;
+    lidMesh.castShadow = !isLowPower;
+    lidMesh.receiveShadow = !isLowPower;
     lidPivot.add(lidMesh);
 
     const lidRibZGeo = new THREE.BoxGeometry(ribW, lidH + 0.01, d + 0.044);
@@ -330,9 +330,12 @@ export function createGiftBoxSystem(
     keepsake.add(keepsakeHalo);
     disposables.push(keepsakeHaloMat);
 
-    const innerLight = new THREE.PointLight(spec.glowColor, 0.14, 2.2, 1.8);
-    innerLight.position.set(0, baseH * 0.68, 0);
-    bodyGroup.add(innerLight);
+    let innerLight: THREE.PointLight | null = null;
+    if (!isLowPower) {
+      innerLight = new THREE.PointLight(spec.glowColor, 0.14, 2.2, 1.8);
+      innerLight.position.set(0, baseH * 0.68, 0);
+      bodyGroup.add(innerLight);
+    }
 
     // Soft warm glow pool lying flat underneath each wrapped gift on the crimson rug
     const floorHaloGeo = new THREE.PlaneGeometry(w * 2.2, d * 2.2);
@@ -385,7 +388,7 @@ export function createGiftBoxSystem(
   });
 
   // Warm Golden Magic Sparkle Pool emitted when gift boxes open & glow
-  const sparkleCount = 220;
+  const sparkleCount = isLowPower ? 80 : 220;
   const sPos = new Float32Array(sparkleCount * 3);
   const sVel = new Float32Array(sparkleCount * 3);
   const sLife = new Float32Array(sparkleCount);
@@ -419,7 +422,7 @@ export function createGiftBoxSystem(
         vLife = aLife;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
-        gl_PointSize = aSize * uPixelRatio * (18.0 / max(-mvPosition.z, 1.5)) * clamp(aLife, 0.0, 1.0);
+        gl_PointSize = clamp(aSize * uPixelRatio * (150.0 / max(-mvPosition.z, 1.5)) * clamp(aLife, 0.0, 1.0), 0.0, 9.0 * uPixelRatio);
       }
     `,
     fragmentShader: /* glsl */ `
@@ -532,7 +535,9 @@ export function createGiftBoxSystem(
         (agent.keepsakeHalo.material as THREE.SpriteMaterial).opacity = reveal * 0.65 * glowPulse;
         (agent.innerGlowMesh.material as THREE.MeshBasicMaterial).opacity = 0.2 + reveal * 0.68 * glowPulse;
 
-        agent.innerLight.intensity = (0.14 + reveal * 1.15) * glowPulse;
+        if (agent.innerLight) {
+          agent.innerLight.intensity = (0.14 + reveal * 1.15) * glowPulse;
+        }
         agent.ribbonMat.emissiveIntensity = (0.28 + agent.hoverAmount * 0.25 + reveal * 0.16) * glowPulse;
         agent.floorHaloMat.opacity = (0.22 + agent.hoverAmount * 0.12 + reveal * 0.2) * glowPulse;
 
@@ -546,8 +551,10 @@ export function createGiftBoxSystem(
         }
       }
 
+      let anySparkleAlive = false;
       for (let i = 0; i < sparkleCount; i++) {
         if (sLife[i] > 0) {
+          anySparkleAlive = true;
           sLife[i] = Math.max(0, sLife[i] - dt * 0.92);
           sPos[i * 3] += sVel[i * 3] * dt;
           sPos[i * 3 + 1] += sVel[i * 3 + 1] * dt;
@@ -555,9 +562,11 @@ export function createGiftBoxSystem(
           sVel[i * 3 + 1] *= 1 - dt * 0.6;
         }
       }
-      sparkleGeo.attributes.position.needsUpdate = true;
-      sparkleGeo.attributes.aLife.needsUpdate = true;
-      sparkleGeo.attributes.aSize.needsUpdate = true;
+      if (anySparkleAlive) {
+        sparkleGeo.attributes.position.needsUpdate = true;
+        sparkleGeo.attributes.aLife.needsUpdate = true;
+        sparkleGeo.attributes.aSize.needsUpdate = true;
+      }
     },
     dispose: () => {
       for (const d of disposables) {

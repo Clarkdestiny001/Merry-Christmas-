@@ -104,7 +104,8 @@ export function createButterflySystem(
   wingTexture: THREE.Texture,
   softGlowTexture: THREE.Texture,
   pixelRatio: number,
-  perchAnchors: PerchAnchor[]
+  perchAnchors: PerchAnchor[],
+  isLowPower = false
 ): ButterflySystemHandle {
   const group = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
@@ -225,8 +226,8 @@ export function createButterflySystem(
     auraSprite.scale.set(0.68, 0.68, 1);
     root.add(auraSprite);
 
-    // Subtle warm golden point lights on select butterflies
-    if (idx < 2 || idx === 5) {
+    // Subtle warm golden point lights on select butterflies (desktop/GPU only to keep mobile fragment shading fast)
+    if (!isLowPower && (idx < 2 || idx === 5)) {
       const bLight = new THREE.PointLight(0xffca6b, 0.55, 2.2, 1.8);
       root.add(bLight);
     }
@@ -293,7 +294,7 @@ export function createButterflySystem(
   });
 
   // Golden Pixie-Dust Trail Pool
-  const trailCount = 460;
+  const trailCount = isLowPower ? 180 : 460;
   const trailPos = new Float32Array(trailCount * 3);
   const trailLife = new Float32Array(trailCount);
   const trailVel = new Float32Array(trailCount * 3);
@@ -414,7 +415,8 @@ export function createButterflySystem(
       lastElapsed = elapsed;
       const dt = Math.min(Math.max(delta, 0.001), 0.12);
       emitTimer += dt;
-      const shouldEmit = emitTimer >= 0.032;
+      const emitInterval = isLowPower ? 0.068 : 0.032;
+      const shouldEmit = emitTimer >= emitInterval;
       if (shouldEmit) emitTimer = 0;
 
       for (const agent of agents) {
@@ -585,17 +587,21 @@ export function createButterflySystem(
         }
       }
 
+      let anyTrailAlive = false;
       for (let i = 0; i < trailCount; i++) {
         if (trailLife[i] > 0) {
+          anyTrailAlive = true;
           trailLife[i] = Math.max(0, trailLife[i] - dt * 0.85);
           trailPos[i * 3] += trailVel[i * 3] * dt;
           trailPos[i * 3 + 1] += trailVel[i * 3 + 1] * dt;
           trailPos[i * 3 + 2] += trailVel[i * 3 + 2] * dt;
         }
       }
-      trailGeo.attributes.position.needsUpdate = true;
-      trailGeo.attributes.aLife.needsUpdate = true;
-      trailGeo.attributes.aSize.needsUpdate = true;
+      if (anyTrailAlive || shouldEmit) {
+        trailGeo.attributes.position.needsUpdate = true;
+        trailGeo.attributes.aLife.needsUpdate = true;
+        trailGeo.attributes.aSize.needsUpdate = true;
+      }
     },
     dispose: () => {
       for (const d of disposables) {

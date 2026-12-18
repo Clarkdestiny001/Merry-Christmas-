@@ -22,6 +22,7 @@ interface BuildTreeOptions {
   softGlowTexture: THREE.Texture;
   starFlareTexture: THREE.Texture;
   pineBoughTexture: THREE.Texture;
+  isLowPower?: boolean;
 }
 
 const FOLIAGE_VERTEX = /* glsl */ `
@@ -58,11 +59,15 @@ const FOLIAGE_VERTEX = /* glsl */ `
     float twinkleWave = 0.62 + 0.38 * sin(uTime * aSpeed + aPhase);
     float sparkleBoost = mix(0.88, twinkleWave, aTwinkle) + cursorInfluence * 0.36;
 
-    gl_PointSize = aSize * uPixelRatio * (18.0 / max(-mvPosition.z, 1.5)) * (0.88 + 0.22 * twinkleWave + cursorInfluence * 0.16);
+    gl_PointSize = clamp(
+      aSize * uPixelRatio * (115.0 / max(-mvPosition.z, 1.5)) * (0.88 + 0.22 * twinkleWave + cursorInfluence * 0.16),
+      1.4 * uPixelRatio,
+      8.5 * uPixelRatio
+    );
 
     vec3 warmGold = vec3(1.0, 0.87, 0.56);
     vColor = mix(aColor, warmGold, cursorInfluence * 0.45) * sparkleBoost;
-    vAlpha = clamp(0.62 + 0.22 * twinkleWave + cursorInfluence * 0.16, 0.0, 0.92);
+    vAlpha = clamp(0.56 + 0.24 * twinkleWave + cursorInfluence * 0.16, 0.0, 0.88);
   }
 `;
 
@@ -84,6 +89,7 @@ const RIBBON_VERTEX = /* glsl */ `
   uniform float uPixelRatio;
   uniform vec3 uPointerWorld;
   uniform float uPointerStrength;
+  uniform float uBulbPower;
 
   attribute float aSize;
   attribute float aPhase;
@@ -107,9 +113,66 @@ const RIBBON_VERTEX = /* glsl */ `
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    gl_PointSize = aSize * uPixelRatio * (19.0 / max(-mvPosition.z, 1.5)) * (0.85 + 0.28 * shimmer + cursorBoost * 0.22);
-    vColor = aColor * (0.82 + 0.34 * shimmer + cursorBoost * 0.3);
-    vAlpha = clamp(0.66 + 0.18 * shimmer, 0.0, 0.9);
+    float bulbLift = 0.65 + 0.55 * uBulbPower;
+    gl_PointSize = clamp(
+      aSize * uPixelRatio * (145.0 / max(-mvPosition.z, 1.5)) * (0.85 + 0.28 * shimmer + cursorBoost * 0.22),
+      1.5 * uPixelRatio,
+      7.2 * uPixelRatio
+    );
+    vColor = aColor * (0.82 + 0.34 * shimmer + cursorBoost * 0.3) * bulbLift;
+    vAlpha = clamp((0.52 + 0.22 * shimmer) * (0.72 + 0.28 * uBulbPower), 0.0, 0.9);
+  }
+`;
+
+const HALO_VERTEX = /* glsl */ `
+  uniform float uTime;
+  uniform float uPixelRatio;
+
+  attribute float aSize;
+  attribute float aPhase;
+  attribute vec3 aColor;
+
+  varying vec3 vColor;
+  varying float vAlpha;
+
+  void main() {
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+
+    float twinkle = 0.78 + 0.24 * sin(uTime * 2.4 + aPhase);
+    gl_PointSize = clamp(
+      aSize * uPixelRatio * (340.0 / max(-mvPosition.z, 1.5)) * (0.9 + 0.16 * twinkle),
+      6.0 * uPixelRatio,
+      46.0 * uPixelRatio
+    );
+    vColor = aColor * twinkle;
+    vAlpha = clamp(0.68 + 0.26 * twinkle, 0.0, 0.94);
+  }
+`;
+
+const FLARE_VERTEX = /* glsl */ `
+  uniform float uTime;
+  uniform float uPixelRatio;
+
+  attribute float aSize;
+  attribute float aPhase;
+  attribute vec3 aColor;
+
+  varying vec3 vColor;
+  varying float vAlpha;
+
+  void main() {
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+
+    float twinkle = 0.65 + 0.45 * (0.5 + 0.5 * sin(uTime * 3.1 + aPhase));
+    gl_PointSize = clamp(
+      (aSize * 0.62) * uPixelRatio * (270.0 / max(-mvPosition.z, 1.5)) * twinkle,
+      4.0 * uPixelRatio,
+      26.0 * uPixelRatio
+    );
+    vColor = (aColor * 0.72 + vec3(0.46, 0.42, 0.34)) * twinkle;
+    vAlpha = clamp(0.55 + 0.38 * twinkle, 0.0, 0.95);
   }
 `;
 
@@ -150,6 +213,7 @@ export function createChristmasTree(
 ): ChristmasTreeHandle {
   const group = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
+  const isLowPower = Boolean(options.isLowPower);
 
   const treeHeight = 5.15;
   const baseRadius = 1.92;
@@ -268,10 +332,10 @@ export function createChristmasTree(
     );
   };
 
-  const boughCount = 2100;
+  const boughCount = isLowPower ? 1450 : 2100;
   const boughInstanced = new THREE.InstancedMesh(boughGeo, boughMat, boughCount);
-  boughInstanced.castShadow = true;
-  boughInstanced.receiveShadow = true;
+  boughInstanced.castShadow = !isLowPower;
+  boughInstanced.receiveShadow = !isLowPower;
   boughInstanced.frustumCulled = false;
 
   const dummy = new THREE.Object3D();
@@ -303,7 +367,8 @@ export function createChristmasTree(
     dummy.rotateX(outwardTilt);
     dummy.rotateZ((Math.random() - 0.5) * 0.45);
 
-    const baseScale = THREE.MathUtils.lerp(1.18, 0.42, t) * (0.85 + Math.random() * 0.32);
+    const scaleBoost = isLowPower ? 1.06 : 1.0;
+    const baseScale = THREE.MathUtils.lerp(1.18, 0.42, t) * (0.85 + Math.random() * 0.32) * scaleBoost;
     dummy.scale.set(baseScale, baseScale * (0.9 + Math.random() * 0.25), baseScale);
     dummy.updateMatrix();
     boughInstanced.setMatrixAt(i, dummy.matrix);
@@ -326,7 +391,7 @@ export function createChristmasTree(
   disposables.push(boughGeo, boughMat);
 
   // 4. Shimmering Needle-Tip Stardust Particles (frosted & golden glints nestled in the leaves)
-  const foliageCount = 3800;
+  const foliageCount = isLowPower ? 1800 : 3800;
   const fPos = new Float32Array(foliageCount * 3);
   const fCol = new Float32Array(foliageCount * 3);
   const fSize = new Float32Array(foliageCount);
@@ -410,7 +475,7 @@ export function createChristmasTree(
   disposables.push(foliageGeo, foliageMat);
 
   // 5. Spiraling Luminous Golden Ribbons / Garlands wrapping outside the pine boughs
-  const ribbonCount = 3800;
+  const ribbonCount = isLowPower ? 2000 : 3800;
   const rPos = new Float32Array(ribbonCount * 3);
   const rCol = new Float32Array(ribbonCount * 3);
   const rSize = new Float32Array(ribbonCount);
@@ -466,12 +531,18 @@ export function createChristmasTree(
   ribbonGeo.setAttribute('aPhase', new THREE.BufferAttribute(rPhase, 1));
   ribbonGeo.setAttribute('aProgress', new THREE.BufferAttribute(rProgress, 1));
 
+  const bulbUniforms = {
+    uTime: { value: 0 },
+    uBulbPower: { value: 1 },
+  };
+
   const ribbonUniforms = {
     uTime: { value: 0 },
     uPixelRatio: { value: pixelRatio },
     uSprite: { value: options.softGlowTexture },
     uPointerWorld: { value: new THREE.Vector3(0, -100, 0) },
     uPointerStrength: { value: 0 },
+    uBulbPower: bulbUniforms.uBulbPower,
   };
 
   const ribbonMat = new THREE.ShaderMaterial({
@@ -488,7 +559,7 @@ export function createChristmasTree(
   disposables.push(ribbonGeo, ribbonMat);
 
   // 6. Twinkling Warm Fairy Lights nestled in the pine boughs
-  const lightCount = 480;
+  const lightCount = isLowPower ? 260 : 480;
   const lPos = new Float32Array(lightCount * 3);
   const lCol = new Float32Array(lightCount * 3);
   const lSize = new Float32Array(lightCount);
@@ -518,7 +589,7 @@ export function createChristmasTree(
     lCol[i * 3 + 1] = c.g;
     lCol[i * 3 + 2] = c.b;
 
-    lSize[i] = 0.28 + Math.random() * 0.34;
+    lSize[i] = 0.36 + Math.random() * 0.42;
     lPhase[i] = Math.random() * Math.PI * 2;
     lSpeed[i] = 1.6 + Math.random() * 3.4;
     lTwinkle[i] = 0.95;
@@ -531,11 +602,6 @@ export function createChristmasTree(
   lightsGeo.setAttribute('aPhase', new THREE.BufferAttribute(lPhase, 1));
   lightsGeo.setAttribute('aSpeed', new THREE.BufferAttribute(lSpeed, 1));
   lightsGeo.setAttribute('aTwinkle', new THREE.BufferAttribute(lTwinkle, 1));
-
-  const bulbUniforms = {
-    uTime: { value: 0 },
-    uBulbPower: { value: 1 },
-  };
 
   const haloUniforms = {
     uTime: foliageUniforms.uTime,
@@ -560,7 +626,7 @@ export function createChristmasTree(
         vec4 tex = texture2D(uSprite, gl_PointCoord);
         float alpha = tex.a * vAlpha * uBulbPower;
         if (alpha < 0.015) discard;
-        gl_FragColor = vec4(vColor * tex.rgb, alpha);
+        gl_FragColor = vec4(vColor * tex.rgb * 1.25, alpha);
       }
     `,
     transparent: true,
@@ -619,23 +685,26 @@ export function createChristmasTree(
   capGeo.translate(0, -0.02, 0);
 
   const bulbTwinklePhases = new Float32Array(bulbCount);
+  const bulbColors = new Float32Array(bulbCount * 3);
   for (let i = 0; i < bulbCount; i++) {
     bulbTwinklePhases[i] = (i * 1.37) % (Math.PI * 2);
   }
   bulbGeo.setAttribute('aTwinklePhase', new THREE.InstancedBufferAttribute(bulbTwinklePhases, 1));
+  const bulbColorAttr = new THREE.InstancedBufferAttribute(bulbColors, 3);
+  bulbGeo.setAttribute('aBulbColor', bulbColorAttr);
 
   const bulbMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    emissive: 0xffffff,
+    emissive: 0x000000,
     emissiveIntensity: 1.0,
-    roughness: 0.14,
-    metalness: 0.05,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
-    envMapIntensity: 1.0,
+    roughness: 0.22,
+    metalness: 0.04,
+    clearcoat: isLowPower ? 0.0 : 0.45,
+    clearcoatRoughness: 0.14,
+    envMapIntensity: 0.2,
   });
 
-  bulbMat.customProgramCacheKey = () => 'christmas-bulb-twinkle-v4';
+  bulbMat.customProgramCacheKey = () => `christmas-bulb-twinkle-v8-${isLowPower ? 'lp' : 'hq'}`;
   bulbMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = bulbUniforms.uTime;
     shader.uniforms.uBulbPower = bulbUniforms.uBulbPower;
@@ -643,14 +712,17 @@ export function createChristmasTree(
       `
       uniform float uTime;
       attribute float aTwinklePhase;
+      attribute vec3 aBulbColor;
       varying float vBulbTwinkle;
+      varying vec3 vBulbColor;
       ` + shader.vertexShader;
 
     shader.vertexShader = shader.vertexShader.replace(
       '#include <begin_vertex>',
       `
       #include <begin_vertex>
-      vBulbTwinkle = 0.65 + 0.40 * (0.5 + 0.5 * sin(uTime * 2.4 + aTwinklePhase));
+      vBulbTwinkle = 0.8 + 0.24 * (0.5 + 0.5 * sin(uTime * 2.4 + aTwinklePhase));
+      vBulbColor = aBulbColor;
       `
     );
 
@@ -658,16 +730,15 @@ export function createChristmasTree(
       `
       uniform float uBulbPower;
       varying float vBulbTwinkle;
+      varying vec3 vBulbColor;
       ` + shader.fragmentShader;
 
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
       `
       #include <emissivemap_fragment>
-      #ifdef USE_INSTANCING_COLOR
-        diffuseColor.rgb *= mix(0.14, 1.0, uBulbPower);
-        totalEmissiveRadiance = vColor * (0.85 * vBulbTwinkle * uBulbPower);
-      #endif
+      diffuseColor.rgb = vBulbColor * mix(0.18, 0.74, uBulbPower);
+      totalEmissiveRadiance = (vBulbColor * ${isLowPower ? '3.4' : '2.7'} + vec3(0.45, 0.35, 0.22)) * (vBulbTwinkle * uBulbPower);
       `
     );
   };
@@ -693,8 +764,6 @@ export function createChristmasTree(
   const haloPos = new Float32Array(bulbCount * 3);
   const haloCol = new Float32Array(bulbCount * 3);
   const haloSize = new Float32Array(bulbCount);
-  const haloSpeed = new Float32Array(bulbCount);
-  const haloTwinkle = new Float32Array(bulbCount);
 
   const bulbDummy = new THREE.Object3D();
   const bulbPointTmp = new THREE.Vector3();
@@ -724,20 +793,23 @@ export function createChristmasTree(
 
     const c = festivePalette[i % festivePalette.length];
     bulbInstanced.setColorAt(i, c);
+    bulbColors[i * 3] = c.r;
+    bulbColors[i * 3 + 1] = c.g;
+    bulbColors[i * 3 + 2] = c.b;
 
     // Position additive glow halo right at the center of the bulb glass
     const haloOffset = new THREE.Vector3(0, 0.08 * bScale, 0).applyQuaternion(bulbDummy.quaternion);
     haloPos[i * 3] = bulbDummy.position.x + haloOffset.x;
     haloPos[i * 3 + 1] = bulbDummy.position.y + haloOffset.y;
     haloPos[i * 3 + 2] = bulbDummy.position.z + haloOffset.z;
-    haloCol[i * 3] = c.r * 0.5;
-    haloCol[i * 3 + 1] = c.g * 0.5;
-    haloCol[i * 3 + 2] = c.b * 0.5;
-    haloSize[i] = 0.46 * bScale;
-    haloSpeed[i] = 2.4;
-    haloTwinkle[i] = 0.55;
+    const haloBoost = isLowPower ? 1.15 : 0.85;
+    haloCol[i * 3] = Math.min(1, c.r * haloBoost + 0.12);
+    haloCol[i * 3 + 1] = Math.min(1, c.g * haloBoost + 0.12);
+    haloCol[i * 3 + 2] = Math.min(1, c.b * haloBoost + 0.12);
+    haloSize[i] = (isLowPower ? 1.38 : 1.08) * bScale;
   }
 
+  bulbColorAttr.needsUpdate = true;
   bulbInstanced.instanceMatrix.needsUpdate = true;
   capInstanced.instanceMatrix.needsUpdate = true;
   if (bulbInstanced.instanceColor) bulbInstanced.instanceColor.needsUpdate = true;
@@ -752,12 +824,71 @@ export function createChristmasTree(
   haloGeo.setAttribute('aColor', new THREE.BufferAttribute(haloCol, 3));
   haloGeo.setAttribute('aSize', new THREE.BufferAttribute(haloSize, 1));
   haloGeo.setAttribute('aPhase', new THREE.BufferAttribute(bulbTwinklePhases, 1));
-  haloGeo.setAttribute('aSpeed', new THREE.BufferAttribute(haloSpeed, 1));
-  haloGeo.setAttribute('aTwinkle', new THREE.BufferAttribute(haloTwinkle, 1));
 
-  const haloPoints = new THREE.Points(haloGeo, lightsMat);
+  const bulbHaloMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: bulbUniforms.uTime,
+      uPixelRatio: foliageUniforms.uPixelRatio,
+      uSprite: foliageUniforms.uSprite,
+      uBulbPower: bulbUniforms.uBulbPower,
+    },
+    vertexShader: HALO_VERTEX,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uSprite;
+      uniform float uBulbPower;
+      varying vec3 vColor;
+      varying float vAlpha;
+
+      void main() {
+        if (uBulbPower <= 0.005) discard;
+        vec4 tex = texture2D(uSprite, gl_PointCoord);
+        float alpha = tex.a * vAlpha * uBulbPower;
+        if (alpha < 0.015) discard;
+        gl_FragColor = vec4(vColor * tex.rgb, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const haloPoints = new THREE.Points(haloGeo, bulbHaloMat);
   group.add(haloPoints);
-  disposables.push(haloGeo);
+
+  const bulbFlareMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: bulbUniforms.uTime,
+      uPixelRatio: foliageUniforms.uPixelRatio,
+      uSprite: { value: options.starFlareTexture },
+      uBulbPower: bulbUniforms.uBulbPower,
+    },
+    vertexShader: FLARE_VERTEX,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uSprite;
+      uniform float uBulbPower;
+      varying vec3 vColor;
+      varying float vAlpha;
+
+      void main() {
+        if (uBulbPower <= 0.005) discard;
+        vec4 tex = texture2D(uSprite, gl_PointCoord);
+        float alpha = tex.a * vAlpha * uBulbPower;
+        if (alpha < 0.015) discard;
+        gl_FragColor = vec4(vColor * tex.rgb, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const bulbFlarePoints = new THREE.Points(haloGeo, bulbFlareMat);
+  group.add(bulbFlarePoints);
+  disposables.push(haloGeo, bulbHaloMat, bulbFlareMat);
+
+  const treeBulbLight = new THREE.PointLight(0xffd28a, 5.2, 14.5, 1.2);
+  treeBulbLight.position.set(0, 2.35, 1.75);
+  group.add(treeBulbLight);
 
   // 8. Export Outer Pine-Leaf Perch Anchors (all 6 primary perches clearly visible from front view)
   const perchSpecs = [
@@ -817,12 +948,12 @@ export function createChristmasTree(
   starExtrudeGeo.center();
 
   const starMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffe8b0,
-    emissive: 0xffc864,
-    emissiveIntensity: 0.78,
+    color: isLowPower ? 0xffd57a : 0xffe8b0,
+    emissive: isLowPower ? 0xffa630 : 0xffc864,
+    emissiveIntensity: isLowPower ? 0.68 : 0.78,
     metalness: 0.85,
     roughness: 0.18,
-    clearcoat: 1.0,
+    clearcoat: isLowPower ? 0.0 : 1.0,
   });
   const starMesh = new THREE.Mesh(starExtrudeGeo, starMat);
   starGroup.add(starMesh);
@@ -832,28 +963,32 @@ export function createChristmasTree(
   const starCoreMesh = new THREE.Mesh(starCoreGeo, starCoreMat);
   starGroup.add(starCoreMesh);
 
+  const flareBaseScale = isLowPower ? 1.64 : 1.22;
+  const outerBaseScale = isLowPower ? 2.25 : 1.55;
+  const flareOpacityBase = isLowPower ? 0.68 : 0.48;
+
   const flareMat = new THREE.SpriteMaterial({
     map: options.starFlareTexture,
     color: 0xffe0a6,
     transparent: true,
-    opacity: 0.52,
+    opacity: flareOpacityBase,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
   const flareSprite = new THREE.Sprite(flareMat);
-  flareSprite.scale.set(1.22, 1.22, 1);
+  flareSprite.scale.set(flareBaseScale, flareBaseScale, 1);
   starGroup.add(flareSprite);
 
   const outerAuraMat = new THREE.SpriteMaterial({
     map: options.softGlowTexture,
-    color: 0xffc460,
+    color: isLowPower ? 0xffb84d : 0xffc460,
     transparent: true,
-    opacity: 0.26,
+    opacity: isLowPower ? 0.42 : 0.26,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
   const outerAuraSprite = new THREE.Sprite(outerAuraMat);
-  outerAuraSprite.scale.set(1.55, 1.55, 1);
+  outerAuraSprite.scale.set(outerBaseScale, outerBaseScale, 1);
   starGroup.add(outerAuraSprite);
 
   const starPointLight = new THREE.PointLight(0xffd98c, 1.5, 6.5, 1.6);
@@ -878,10 +1013,11 @@ export function createChristmasTree(
 
       bulbUniforms.uTime.value = elapsed;
       bulbUniforms.uBulbPower.value = bulbPower;
-      bulbMat.emissiveIntensity = bulbPower;
-      bulbMat.envMapIntensity = 0.14 + 0.86 * bulbPower;
+      bulbMat.envMapIntensity = 0.14 + 0.16 * bulbPower;
+      treeBulbLight.intensity = 5.2 * bulbPower;
       const showHalos = bulbPower > 0.005;
       haloPoints.visible = showHalos;
+      bulbFlarePoints.visible = showHalos;
       lightsPoints.visible = showHalos;
 
       foliageUniforms.uTime.value = elapsed;
@@ -894,9 +1030,9 @@ export function createChristmasTree(
 
       const pulse = 1.0 + 0.1 * Math.sin(elapsed * 2.4);
       starMesh.rotation.y = Math.sin(elapsed * 0.65) * 0.22;
-      flareSprite.scale.set(1.22 * pulse, 1.22 * pulse, 1);
-      outerAuraSprite.scale.set(1.55 * pulse, 1.55 * pulse, 1);
-      flareMat.opacity = 0.48 + 0.1 * Math.sin(elapsed * 3.1);
+      flareSprite.scale.set(flareBaseScale * pulse, flareBaseScale * pulse, 1);
+      outerAuraSprite.scale.set(outerBaseScale * pulse, outerBaseScale * pulse, 1);
+      flareMat.opacity = flareOpacityBase + 0.1 * Math.sin(elapsed * 3.1);
       starPointLight.intensity = 1.45 + 0.25 * Math.sin(elapsed * 2.4);
     },
     dispose: () => {
