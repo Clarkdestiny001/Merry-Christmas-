@@ -6,7 +6,7 @@ export interface HeartLocketHandle {
   setHovered: (hovered: boolean) => void;
   setOpen: (open: boolean) => void;
   triggerOpenBurst: () => void;
-  update: (delta: number, elapsed: number) => void;
+  update: (delta: number, elapsed: number, revealY?: number) => void;
   dispose: () => void;
 }
 
@@ -311,12 +311,15 @@ export function createHeartLocket(
         spawnSparkle(0.18, 0.58, 1.0 + Math.random() * 0.4);
       }
     },
-    update: (delta: number, elapsed: number) => {
+    update: (delta: number, elapsed: number, revealY = 99) => {
       const dt = Math.min(Math.max(delta, 0.001), 0.1);
 
       hoverAmount = THREE.MathUtils.damp(hoverAmount, isHovered ? 1 : 0, 8.0, dt);
       openAmount = THREE.MathUtils.damp(openAmount, isOpen ? 1 : 0, 6.5, dt);
       spinImpulse = THREE.MathUtils.damp(spinImpulse, 0, 4.5, dt);
+
+      const revealScale = THREE.MathUtils.clamp((revealY - (anchorPos.y - 0.1)) / 0.55, 0, 1);
+      root.visible = revealScale > 0.02;
 
       // Gentle floating levitation & subtle pendulum sway
       const floatY = Math.sin(elapsed * 1.55) * 0.045;
@@ -327,7 +330,8 @@ export function createHeartLocket(
       locketPivot.rotation.z = swayZ;
       locketPivot.rotation.y = swayY + spinImpulse + (isOpen ? -0.18 : 0);
 
-      const scaleVal = 1.0 + hoverAmount * 0.12 + openAmount * 0.06;
+      const smoothReveal = revealScale * revealScale * (3 - 2 * revealScale);
+      const scaleVal = (1.0 + hoverAmount * 0.12 + openAmount * 0.06) * Math.max(0.001, smoothReveal);
       locketPivot.scale.setScalar(scaleVal);
 
       // Hinged heart locket lid swings open gracefully when viewing photo memory

@@ -482,3 +482,55 @@ export function createGiftWrapTexture(
   tex.needsUpdate = true;
   return tex;
 }
+
+export function createRedRibbonTexture(): THREE.CanvasTexture {
+  const w = 256;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // Rich crimson-ruby satin base with luminous center silk sheen
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0.0, '#6e0713');
+    grad.addColorStop(0.14, '#aa1125');
+    grad.addColorStop(0.36, '#db1e35');
+    grad.addColorStop(0.5, '#f03247');
+    grad.addColorStop(0.64, '#d61b32');
+    grad.addColorStop(0.86, '#a51023');
+    grad.addColorStop(1.0, '#690611');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle diagonal satin weave micro-lines for crisp light catch
+    ctx.strokeStyle = 'rgba(255, 196, 196, 0.08)';
+    ctx.lineWidth = 1.5;
+    for (let x = -h; x < w + h; x += 6) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + h * 0.55, h);
+      ctx.stroke();
+    }
+
+    // Gleaming antique-gold piped borders along both top & bottom ribbon edges
+    const drawGoldPiping = (yStart: number, height: number) => {
+      const g = ctx.createLinearGradient(0, yStart, 0, yStart + height);
+      g.addColorStop(0, '#9c6e26');
+      g.addColorStop(0.5, '#ffe5a3');
+      g.addColorStop(1, '#a97728');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, yStart, w, height);
+    };
+    drawGoldPiping(2, 6);
+    drawGoldPiping(h - 8, 6);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+

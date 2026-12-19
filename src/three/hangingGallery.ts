@@ -8,7 +8,7 @@ export interface HangingGalleryHandle {
   setOpenId: (memoryId: string | null) => void;
   triggerBurst: (memoryId: string) => void;
   updatePhotos: (photoUrls: Record<string, string>) => void;
-  update: (delta: number, elapsed: number) => void;
+  update: (delta: number, elapsed: number, revealY?: number) => void;
   dispose: () => void;
 }
 
@@ -473,7 +473,7 @@ export function createHangingGallery(
         });
       }
     },
-    update: (delta, elapsed) => {
+    update: (delta, elapsed, revealY = 99) => {
       const dt = Math.min(Math.max(delta, 0.001), 0.1);
       const glowPulse = 0.88 + 0.12 * Math.sin(elapsed * 2.4);
 
@@ -484,6 +484,10 @@ export function createHangingGallery(
         item.openAmount = THREE.MathUtils.damp(item.openAmount, isOpen ? 1 : 0, 6.5, dt);
         item.spinImpulse = THREE.MathUtils.damp(item.spinImpulse, 0, 4.5, dt);
 
+        const revealScale = THREE.MathUtils.clamp((revealY - (item.anchorPos.y - 0.1)) / 0.55, 0, 1);
+        item.root.visible = revealScale > 0.02;
+        const smoothReveal = revealScale * revealScale * (3 - 2 * revealScale);
+
         const floatY = Math.sin(elapsed * 1.45 + item.phase) * 0.036;
         const swayZ = item.baseTiltZ + Math.sin(elapsed * 1.1 + item.phase) * 0.04;
         const swayY = Math.sin(elapsed * 0.78 + item.phase) * 0.12;
@@ -491,7 +495,7 @@ export function createHangingGallery(
         item.root.position.y = item.anchorPos.y + floatY + item.hoverAmount * 0.024;
         item.pivot.rotation.z = swayZ;
         item.pivot.rotation.y = swayY + item.spinImpulse;
-        const s = 1.0 + item.hoverAmount * 0.12 + item.openAmount * 0.06;
+        const s = (1.0 + item.hoverAmount * 0.12 + item.openAmount * 0.06) * Math.max(0.001, smoothReveal);
         item.pivot.scale.setScalar(s);
 
         if (item.lidPivot) {

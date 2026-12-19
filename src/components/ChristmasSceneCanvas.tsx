@@ -12,10 +12,12 @@ import {
   createFloorGlowTexture,
   createHolidayRugTexture,
   createPineBoughTexture,
+  createRedRibbonTexture,
   createSoftGlowTexture,
   createStarFlareTexture,
 } from '../three/textures';
 import { createChristmasTree } from '../three/christmasTree';
+import { createOpeningSequence } from '../three/openingSequence';
 import { createButterflySystem } from '../three/butterflies';
 import { createGiftBoxSystem } from '../three/giftBoxes';
 import { createHeartLocket } from '../three/heartLocket';
@@ -30,9 +32,12 @@ interface ChristmasSceneCanvasProps {
   fairyGlowColor?: string;
   activeMemoryId?: string | null;
   memoryPhotos?: Record<string, string>;
+  replayKey?: number;
   onButterflyClick?: () => void;
   onGiftToggle?: (giftIndex: number, isOpen: boolean) => void;
   onMemoryClick?: (memoryId: string) => void;
+  onStarExplode?: () => void;
+  onTitleVisibleChange?: (visible: boolean) => void;
 }
 
 function detectSoftwareWebGL(): boolean {
@@ -65,9 +70,12 @@ export function ChristmasSceneCanvas({
   fairyGlowColor = '#ffc966',
   activeMemoryId = null,
   memoryPhotos = {},
+  replayKey = 0,
   onButterflyClick,
   onGiftToggle,
   onMemoryClick,
+  onStarExplode,
+  onTitleVisibleChange,
 }: ChristmasSceneCanvasProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const hearthEnabledRef = useRef(hearthEnabled);
@@ -85,17 +93,28 @@ export function ChristmasSceneCanvas({
   const memoryPhotosRef = useRef(memoryPhotos);
   memoryPhotosRef.current = memoryPhotos;
   const galleryRef = useRef<ReturnType<typeof createHangingGallery> | null>(null);
+  const openingRef = useRef<ReturnType<typeof createOpeningSequence> | null>(null);
   const onButterflyClickRef = useRef(onButterflyClick);
   onButterflyClickRef.current = onButterflyClick;
   const onGiftToggleRef = useRef(onGiftToggle);
   onGiftToggleRef.current = onGiftToggle;
   const onMemoryClickRef = useRef(onMemoryClick);
   onMemoryClickRef.current = onMemoryClick;
+  const onStarExplodeRef = useRef(onStarExplode);
+  onStarExplodeRef.current = onStarExplode;
+  const onTitleVisibleChangeRef = useRef(onTitleVisibleChange);
+  onTitleVisibleChangeRef.current = onTitleVisibleChange;
   const [contextLost, setContextLost] = useState(false);
 
   useEffect(() => {
     galleryRef.current?.updatePhotos(memoryPhotos);
   }, [memoryPhotos]);
+
+  useEffect(() => {
+    if (replayKey > 0) {
+      openingRef.current?.replay();
+    }
+  }, [replayKey]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -114,8 +133,8 @@ export function ChristmasSceneCanvas({
     const pixelRatio = isSoftwareGl
       ? 1
       : isMobile
-        ? Math.min(window.devicePixelRatio || 1, 1.75)
-        : Math.min(window.devicePixelRatio || 1, 2);
+        ? Math.min(window.devicePixelRatio || 1, 1.35)
+        : Math.min(window.devicePixelRatio || 1, 1.75);
 
     // Scene (warm candlelit mahogany parlor ambiance)
     const scene = new THREE.Scene();
@@ -199,6 +218,7 @@ export function ChristmasSceneCanvas({
     const softGlowTexture = createSoftGlowTexture();
     const starFlareTexture = createStarFlareTexture();
     const pineBoughTexture = createPineBoughTexture();
+    const redRibbonTexture = createRedRibbonTexture();
     const wingTexture = createButterflyWingTexture();
     const floorGlowTexture = createFloorGlowTexture();
     const rugTexture = createHolidayRugTexture();
@@ -206,6 +226,7 @@ export function ChristmasSceneCanvas({
     curtainTexture.repeat.set(4, 1);
     const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
     pineBoughTexture.anisotropy = maxAnisotropy;
+    redRibbonTexture.anisotropy = maxAnisotropy;
     wingTexture.anisotropy = maxAnisotropy;
     rugTexture.anisotropy = maxAnisotropy;
     curtainTexture.anisotropy = maxAnisotropy;
@@ -357,12 +378,30 @@ export function ChristmasSceneCanvas({
     curtainMesh.position.set(0, 8.4, 0);
     scene.add(curtainMesh);
 
-    // Build Hero 3D Christmas Tree & Glowing Golden Butterflies
+    // Build Hero 3D Christmas Tree, Opening Spiral/Supernova FX & Glowing Golden Butterflies
     const christmasTree = createChristmasTree(
-      { softGlowTexture, starFlareTexture, pineBoughTexture, isLowPower },
+      { softGlowTexture, starFlareTexture, pineBoughTexture, redRibbonTexture, isLowPower },
       pixelRatio
     );
     scene.add(christmasTree.group);
+
+    const openingSequence = createOpeningSequence({
+      softGlowTexture,
+      starFlareTexture,
+      pixelRatio,
+      isLowPower,
+      treeBaseY: christmasTree.treeBaseY,
+      treeHeight: christmasTree.treeHeight,
+      baseRadius: christmasTree.baseRadius,
+      starY: christmasTree.starY,
+      onStarExplode: () => onStarExplodeRef.current?.(),
+    });
+    if (prefersReducedMotion) {
+      openingSequence.jumpToSettled();
+    }
+    openingRef.current = openingSequence;
+    scene.add(openingSequence.group);
+    let lastTitleVisible: boolean | null = null;
 
     const butterflySystem = createButterflySystem(
       wingTexture,
@@ -421,7 +460,12 @@ export function ChristmasSceneCanvas({
     if (!isLowPower) {
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
-      bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.36, 0.48, 0.78);
+      bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5))),
+        0.36,
+        0.48,
+        0.78
+      );
       composer.addPass(bloomPass);
       composer.addPass(new OutputPass());
     } else {
@@ -577,7 +621,12 @@ export function ChristmasSceneCanvas({
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       if (composer) composer.setSize(w, h);
-      if (bloomPass) bloomPass.resolution.set(w, h);
+      if (bloomPass) {
+        bloomPass.resolution.set(
+          Math.max(1, Math.floor(w * 0.5)),
+          Math.max(1, Math.floor(h * 0.5))
+        );
+      }
     };
     window.addEventListener('resize', handleResize);
 
@@ -614,10 +663,19 @@ export function ChristmasSceneCanvas({
       const fairyTarget = fairyGlowEnabledRef.current ? fairyGlowIntensityRef.current : 0.0;
       fairyGlowValue = THREE.MathUtils.damp(fairyGlowValue, fairyTarget, 7.5, dt);
 
-      hemiLight.intensity = THREE.MathUtils.lerp(0.24, 0.62, bulbPower) + fairyGlowValue * 0.08;
-      keyLight.intensity = THREE.MathUtils.lerp(0.82, 1.48, bulbPower);
-      rimLight.intensity = THREE.MathUtils.lerp(0.32, 0.64, bulbPower);
-      curtainMat.emissiveIntensity = THREE.MathUtils.lerp(0.30, 0.62, bulbPower);
+      const openingState = openingSequence.update(dt);
+      if (openingState.titleVisible !== lastTitleVisible) {
+        lastTitleVisible = openingState.titleVisible;
+        onTitleVisibleChangeRef.current?.(openingState.titleVisible);
+      }
+
+      const explodeBoost = openingState.starExplodeFlash;
+      hemiLight.intensity =
+        THREE.MathUtils.lerp(0.24, 0.62, bulbPower) + fairyGlowValue * 0.08 + explodeBoost * 0.45;
+      keyLight.intensity = THREE.MathUtils.lerp(0.82, 1.48, bulbPower) + explodeBoost * 0.38;
+      rimLight.intensity = THREE.MathUtils.lerp(0.32, 0.64, bulbPower) + explodeBoost * 0.3;
+      curtainMat.emissiveIntensity =
+        THREE.MathUtils.lerp(0.30, 0.62, bulbPower) + explodeBoost * 0.25;
       glowPoolMat.opacity = THREE.MathUtils.lerp(0.18, 0.62, bulbPower);
 
       controls.update();
@@ -627,14 +685,15 @@ export function ChristmasSceneCanvas({
         pointerStrength,
         bulbPower,
         fairyGlowValue,
-        fairyGlowColorRef.current
+        fairyGlowColorRef.current,
+        openingState
       );
       butterflySystem.update(delta, elapsed, pointerWorld, pointerStrength);
       giftSystem.update(delta, elapsed);
       heartLocket.setOpen(activeMemoryIdRef.current === 'locket-1');
-      heartLocket.update(delta, elapsed);
+      heartLocket.update(delta, elapsed, openingState.revealY);
       hangingGallery.setOpenId(activeMemoryIdRef.current);
-      hangingGallery.update(delta, elapsed);
+      hangingGallery.update(delta, elapsed, openingState.revealY);
 
       // Smoothly ramp & flicker warm hearth glow
       const hearthTarget = hearthEnabledRef.current ? 1.0 : 0.0;
@@ -692,6 +751,8 @@ export function ChristmasSceneCanvas({
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
 
       christmasTree.dispose();
+      openingSequence.dispose();
+      openingRef.current = null;
       butterflySystem.dispose();
       giftSystem.dispose();
       heartLocket.dispose();
@@ -714,6 +775,7 @@ export function ChristmasSceneCanvas({
       softGlowTexture.dispose();
       starFlareTexture.dispose();
       pineBoughTexture.dispose();
+      redRibbonTexture.dispose();
       wingTexture.dispose();
       floorGlowTexture.dispose();
       rugTexture.dispose();

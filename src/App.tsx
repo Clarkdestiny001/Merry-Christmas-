@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Flame, Lightbulb, LightbulbOff, Mail, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Flame, Lightbulb, LightbulbOff, Mail, RotateCcw, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { ChristmasSceneCanvas } from './components/ChristmasSceneCanvas';
 import { LetterModal } from './components/LetterModal';
 import { PhotoMemoryModal } from './components/PhotoMemoryModal';
@@ -53,6 +53,8 @@ export default function App() {
   const [activeMemoryId, setActiveMemoryId] = useState<string | null>(null);
   const [customMemories, setCustomMemories] = useState<CustomMemoriesMap>({});
   const [activeGiftIndex, setActiveGiftIndex] = useState<number | null>(null);
+  const [introTitleVisible, setIntroTitleVisible] = useState(false);
+  const [replayKey, setReplayKey] = useState(0);
   const musicEngineRef = useRef<ChristmasMusicEngine | null>(null);
   const fireplaceEngineRef = useRef<FireplaceAudioEngine | null>(null);
   const musicBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -228,13 +230,22 @@ export default function App() {
         fairyGlowColor={fairyGlowColor}
         activeMemoryId={activeMemoryId}
         memoryPhotos={memoryPhotos}
+        replayKey={replayKey}
         onButterflyClick={handleButterflyClick}
         onGiftToggle={handleGiftToggle}
         onMemoryClick={handleMemoryClick}
+        onStarExplode={handleButterflyClick}
+        onTitleVisibleChange={setIntroTitleVisible}
       />
 
-      {/* Top Center Script Title */}
-      <header className="pointer-events-none fixed inset-x-0 top-5 sm:top-8 z-10 flex justify-center px-6">
+      {/* Top Center Script Title (blooms in gracefully right as the star explodes) */}
+      <header
+        className={`pointer-events-none fixed inset-x-0 top-5 sm:top-8 z-10 flex justify-center px-6 transition-all duration-[950ms] ease-out ${
+          introTitleVisible
+            ? 'opacity-100 translate-y-0 scale-100'
+            : 'opacity-0 -translate-y-3 scale-95'
+        }`}
+      >
         <h1 className="font-script title-christmas-glow text-center text-[clamp(2.35rem,5.5vw,4.35rem)] leading-tight tracking-wide text-balance">
           Merry Christmas
           <span className="block">To You &amp; Yours</span>
@@ -261,7 +272,20 @@ export default function App() {
       />
 
       {/* Bottom-Right Circular Glassmorphic Action Buttons */}
-      <div className="fixed bottom-5 right-5 sm:bottom-7 sm:right-7 z-20 flex items-center gap-2.5 sm:gap-3">
+      <div className="fixed bottom-5 right-5 sm:bottom-7 sm:right-7 z-20 flex items-center gap-2 sm:gap-3">
+
+        <button
+          type="button"
+          onClick={() => {
+            setIntroTitleVisible(false);
+            setReplayKey((k) => k + 1);
+          }}
+          aria-label="Replay tree opening animation"
+          title="Replay opening animation"
+          className="icon-btn w-11 h-11 sm:w-12 sm:h-12"
+        >
+          <RotateCcw className="w-[18px] h-[18px] sm:w-5 sm:h-5" strokeWidth={1.8} />
+        </button>
 
         <button
           ref={fairyBtnRef}
