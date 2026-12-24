@@ -22,6 +22,7 @@ import { createButterflySystem } from '../three/butterflies';
 import { createGiftBoxSystem } from '../three/giftBoxes';
 import { createHeartLocket } from '../three/heartLocket';
 import { createHangingGallery } from '../three/hangingGallery';
+import { createFallingSnow } from '../three/fallingSnow';
 import { KEEPSAKE_MEMORIES } from '../data/keepsakeMemories';
 
 interface ChristmasSceneCanvasProps {
@@ -30,6 +31,8 @@ interface ChristmasSceneCanvasProps {
   fairyGlowEnabled?: boolean;
   fairyGlowIntensity?: number;
   fairyGlowColor?: string;
+  snowEnabled?: boolean;
+  snowDensity?: number;
   activeMemoryId?: string | null;
   memoryPhotos?: Record<string, string>;
   replayKey?: number;
@@ -68,6 +71,8 @@ export function ChristmasSceneCanvas({
   fairyGlowEnabled = true,
   fairyGlowIntensity = 1.0,
   fairyGlowColor = '#ffc966',
+  snowEnabled = true,
+  snowDensity = 0.55,
   activeMemoryId = null,
   memoryPhotos = {},
   replayKey = 0,
@@ -88,6 +93,10 @@ export function ChristmasSceneCanvas({
   fairyGlowIntensityRef.current = fairyGlowIntensity;
   const fairyGlowColorRef = useRef(fairyGlowColor);
   fairyGlowColorRef.current = fairyGlowColor;
+  const snowEnabledRef = useRef(snowEnabled);
+  snowEnabledRef.current = snowEnabled;
+  const snowDensityRef = useRef(snowDensity);
+  snowDensityRef.current = snowDensity;
   const activeMemoryIdRef = useRef(activeMemoryId);
   activeMemoryIdRef.current = activeMemoryId;
   const memoryPhotosRef = useRef(memoryPhotos);
@@ -361,6 +370,8 @@ export function ChristmasSceneCanvas({
     let hearthStrength = 0;
     let bulbPower = bulbsEnabledRef.current ? 1.0 : 0.0;
     let fairyGlowValue = fairyGlowEnabledRef.current ? fairyGlowIntensityRef.current : 0.0;
+    let snowOpacity = snowEnabledRef.current ? 1.0 : 0.0;
+    let snowDensitySmooth = snowDensityRef.current;
 
     // 360-Degree Cozy Burgundy Velvet Drapes & Walnut Wainscot Holiday Parlor Backdrop
     const curtainGeo = new THREE.CylinderGeometry(24.0, 24.0, 21.0, 64, 1, true);
@@ -428,6 +439,13 @@ export function ChristmasSceneCanvas({
     hangingGallery.updatePhotos(memoryPhotosRef.current);
     galleryRef.current = hangingGallery;
     scene.add(hangingGallery.group);
+
+    const fallingSnow = createFallingSnow({
+      pixelRatio,
+      isLowPower,
+      prefersReducedMotion,
+    });
+    scene.add(fallingSnow.group);
 
     // OrbitControls
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -695,6 +713,10 @@ export function ChristmasSceneCanvas({
       hangingGallery.setOpenId(activeMemoryIdRef.current);
       hangingGallery.update(delta, elapsed, openingState.revealY);
 
+      snowOpacity = THREE.MathUtils.damp(snowOpacity, snowEnabledRef.current ? 1.0 : 0.0, 4.5, dt);
+      snowDensitySmooth = THREE.MathUtils.damp(snowDensitySmooth, snowDensityRef.current, 6.0, dt);
+      fallingSnow.update(elapsed, snowDensitySmooth, snowOpacity);
+
       // Smoothly ramp & flicker warm hearth glow
       const hearthTarget = hearthEnabledRef.current ? 1.0 : 0.0;
       hearthStrength = THREE.MathUtils.damp(hearthStrength, hearthTarget, 4.2, dt);
@@ -757,6 +779,7 @@ export function ChristmasSceneCanvas({
       giftSystem.dispose();
       heartLocket.dispose();
       hangingGallery.dispose();
+      fallingSnow.dispose();
       galleryRef.current = null;
       floorGeo.dispose();
       floorMat.dispose();

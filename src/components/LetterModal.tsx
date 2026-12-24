@@ -94,47 +94,34 @@ export function LetterModal({ open, onClose }: LetterModalProps) {
               {/* English Letter Body */}
               <div className="space-y-4 text-[16.5px] sm:text-[18px] leading-[1.68] text-[#f3e6d0]/92 font-serif-letter max-w-[44ch] mx-auto">
                 <p>
-                  As the Christmas lights sparkle and the world fills with warmth and wonder, I just
-                  want to take a moment to wish you something truly special.
+                  As the Christmas lights shine bright, I just want to wish you a Christmas filled
+                  with happiness, peace, and love.
                 </p>
 
                 <p>
-                  May this beautiful season bring happiness to your heart, peace to your home, and
-                  countless reasons to smile. May you find joy in the little things, comfort in the
-                  company of loved ones, and beautiful memories to carry with you.
+                  May your home be filled with laughter, your heart with joy, and your days with
+                  beautiful moments shared with the people who matter most.
                 </p>
 
                 <p>
-                  Thank you for being part of this journey called life. Whether near or far, may
-                  this Christmas remind you how special you are and how much the people around you
-                  matter.
+                  No matter where life takes us, may we always find reasons to smile, keep hoping,
+                  and appreciate the little things.
                 </p>
 
                 <p>
-                  May the coming year open doors to new opportunities, bring unexpected blessings,
-                  and give you more reasons to laugh, grow, and dream.
+                  May this Christmas bring you countless blessings and may the coming year be even
+                  more beautiful.
                 </p>
 
                 <p className="italic text-[#ffe7be] py-1">
-                  May your Christmas shine as brightly as the star at the top of this tree, and may
-                  that light follow you into the New Year.
-                </p>
-
-                <p>
-                  Wishing you and everyone dear to you a wonderful Christmas filled with love,
-                  laughter, and unforgettable moments.
+                  Wishing you a Merry Christmas and a Happy New Year!
                 </p>
               </div>
 
-              {/* Cursive Closing Signature */}
-              <p className="font-script letter-title-glow text-[2rem] sm:text-[2.3rem] mt-6 mb-3">
-                With warmest wishes,
-              </p>
-
               {/* Bottom Divider + Footer */}
-              <div className="flex items-center justify-center gap-3 text-[11px] tracking-[0.24em] text-[#e2bc79]/75 mt-2">
+              <div className="flex items-center justify-center gap-3 text-[11px] tracking-[0.24em] text-[#e2bc79]/85 mt-6">
                 <span aria-hidden="true">✦</span>
-                <span>MERRY CHRISTMAS</span>
+                <span>WITH WARMEST WISHES</span>
                 <span aria-hidden="true">✦</span>
               </div>
             </div>

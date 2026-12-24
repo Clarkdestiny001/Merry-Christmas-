@@ -4,12 +4,23 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Flame, Lightbulb, LightbulbOff, Mail, RotateCcw, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import {
+  Flame,
+  Lightbulb,
+  LightbulbOff,
+  Mail,
+  RotateCcw,
+  Snowflake,
+  Sparkles,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { ChristmasSceneCanvas } from './components/ChristmasSceneCanvas';
 import { LetterModal } from './components/LetterModal';
 import { PhotoMemoryModal } from './components/PhotoMemoryModal';
 import { GiftNoteModal } from './components/GiftNoteModal';
 import { FairyGlowPopover } from './components/FairyGlowPopover';
+import { SnowPopover } from './components/SnowPopover';
 import { ChristmasMusicEngine } from './audio/christmasMusic';
 import { FireplaceAudioEngine } from './audio/fireplaceAudio';
 import { KEEPSAKE_MEMORIES } from './data/keepsakeMemories';
@@ -49,6 +60,23 @@ export default function App() {
       return '#ffc966';
     }
   });
+  const [isSnowPanelOpen, setIsSnowPanelOpen] = useState(false);
+  const [snowEnabled, setSnowEnabled] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('christmas_snow_enabled');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [snowDensity, setSnowDensity] = useState<number>(() => {
+    try {
+      const saved = parseFloat(window.localStorage.getItem('christmas_snow_density') || '');
+      return Number.isFinite(saved) ? Math.min(1.0, Math.max(0.1, saved)) : 0.55;
+    } catch {
+      return 0.55;
+    }
+  });
   const [isLetterOpen, setIsLetterOpen] = useState(false);
   const [activeMemoryId, setActiveMemoryId] = useState<string | null>(null);
   const [customMemories, setCustomMemories] = useState<CustomMemoriesMap>({});
@@ -59,6 +87,7 @@ export default function App() {
   const fireplaceEngineRef = useRef<FireplaceAudioEngine | null>(null);
   const musicBtnRef = useRef<HTMLButtonElement | null>(null);
   const fairyBtnRef = useRef<HTMLButtonElement | null>(null);
+  const snowBtnRef = useRef<HTMLButtonElement | null>(null);
   const userMutedRef = useRef(false);
   const giftOpenTimerRef = useRef<number | null>(null);
 
@@ -67,10 +96,12 @@ export default function App() {
       window.localStorage.setItem('christmas_fairy_glow_enabled', String(fairyGlowEnabled));
       window.localStorage.setItem('christmas_fairy_glow_intensity', String(fairyGlowIntensity));
       window.localStorage.setItem('christmas_fairy_glow_color', fairyGlowColor);
+      window.localStorage.setItem('christmas_snow_enabled', String(snowEnabled));
+      window.localStorage.setItem('christmas_snow_density', String(snowDensity));
     } catch {
       // Ignore storage errors
     }
-  }, [fairyGlowEnabled, fairyGlowIntensity, fairyGlowColor]);
+  }, [fairyGlowEnabled, fairyGlowIntensity, fairyGlowColor, snowEnabled, snowDensity]);
 
   useEffect(() => {
     preloadHolidayImages(KEEPSAKE_MEMORIES.map((m) => m.defaultPhoto));
@@ -221,13 +252,15 @@ export default function App() {
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#1c0f09]">
-      {/* Full-Viewport 3D Christmas Tree, Hanging Keepsakes & Glowing Butterflies */}
+      {/* Full-Viewport 3D Christmas Tree, Falling Snow, Hanging Keepsakes & Glowing Butterflies */}
       <ChristmasSceneCanvas
         hearthEnabled={isHearthActive}
         bulbsEnabled={areBulbsOn}
         fairyGlowEnabled={fairyGlowEnabled}
         fairyGlowIntensity={fairyGlowIntensity}
         fairyGlowColor={fairyGlowColor}
+        snowEnabled={snowEnabled}
+        snowDensity={snowDensity}
         activeMemoryId={activeMemoryId}
         memoryPhotos={memoryPhotos}
         replayKey={replayKey}
@@ -271,8 +304,22 @@ export default function App() {
         anchorRef={fairyBtnRef}
       />
 
+      {/* Falling Snow Popover */}
+      <SnowPopover
+        open={isSnowPanelOpen}
+        enabled={snowEnabled}
+        density={snowDensity}
+        onToggleEnabled={() => setSnowEnabled((prev) => !prev)}
+        onChangeDensity={(val) => {
+          if (!snowEnabled) setSnowEnabled(true);
+          setSnowDensity(val);
+        }}
+        onClose={() => setIsSnowPanelOpen(false)}
+        anchorRef={snowBtnRef}
+      />
+
       {/* Bottom-Right Circular Glassmorphic Action Buttons */}
-      <div className="fixed bottom-5 right-5 sm:bottom-7 sm:right-7 z-20 flex items-center gap-2 sm:gap-3">
+      <div className="fixed bottom-5 right-3 sm:bottom-7 sm:right-7 z-20 flex items-center gap-1.5 sm:gap-2.5">
 
         <button
           type="button"
@@ -282,22 +329,40 @@ export default function App() {
           }}
           aria-label="Replay tree opening animation"
           title="Replay opening animation"
-          className="icon-btn w-11 h-11 sm:w-12 sm:h-12"
+          className="icon-btn w-10 h-10 sm:w-12 sm:h-12"
         >
-          <RotateCcw className="w-[18px] h-[18px] sm:w-5 sm:h-5" strokeWidth={1.8} />
+          <RotateCcw className="w-[17px] h-[17px] sm:w-5 sm:h-5" strokeWidth={1.8} />
+        </button>
+
+        <button
+          ref={snowBtnRef}
+          type="button"
+          onClick={() => {
+            setIsFairyPanelOpen(false);
+            setIsSnowPanelOpen((prev) => !prev);
+          }}
+          aria-label="Adjust falling snow"
+          aria-expanded={isSnowPanelOpen}
+          title="Falling snow & flake density"
+          className={`icon-btn w-10 h-10 sm:w-12 sm:h-12 ${snowEnabled || isSnowPanelOpen ? 'icon-btn-snow-active' : ''}`}
+        >
+          <Snowflake className="w-[17px] h-[17px] sm:w-5 sm:h-5" strokeWidth={1.8} />
         </button>
 
         <button
           ref={fairyBtnRef}
           type="button"
-          onClick={() => setIsFairyPanelOpen((prev) => !prev)}
+          onClick={() => {
+            setIsSnowPanelOpen(false);
+            setIsFairyPanelOpen((prev) => !prev);
+          }}
           aria-label="Adjust fairy light glow mode"
           aria-expanded={isFairyPanelOpen}
           title="Fairy light glow & color"
-          className={`icon-btn w-12 h-12 ${fairyGlowEnabled || isFairyPanelOpen ? 'icon-btn-active' : ''}`}
+          className={`icon-btn w-10 h-10 sm:w-12 sm:h-12 ${fairyGlowEnabled || isFairyPanelOpen ? 'icon-btn-active' : ''}`}
         >
           <Sparkles
-            className="w-5 h-5"
+            className="w-[17px] h-[17px] sm:w-5 sm:h-5"
             strokeWidth={1.8}
             style={fairyGlowEnabled ? { color: fairyGlowColor } : undefined}
           />
@@ -309,12 +374,12 @@ export default function App() {
           aria-label={areBulbsOn ? 'Turn off tree light bulbs' : 'Turn on tree light bulbs'}
           aria-pressed={areBulbsOn}
           title={areBulbsOn ? 'Turn off tree bulbs' : 'Turn on tree bulbs'}
-          className={`icon-btn w-12 h-12 ${areBulbsOn ? 'icon-btn-active' : ''}`}
+          className={`icon-btn w-10 h-10 sm:w-12 sm:h-12 ${areBulbsOn ? 'icon-btn-active' : ''}`}
         >
           {areBulbsOn ? (
-            <Lightbulb className="w-5 h-5" strokeWidth={1.8} />
+            <Lightbulb className="w-[17px] h-[17px] sm:w-5 sm:h-5" strokeWidth={1.8} />
           ) : (
-            <LightbulbOff className="w-5 h-5" strokeWidth={1.8} />
+            <LightbulbOff className="w-[17px] h-[17px] sm:w-5 sm:h-5" strokeWidth={1.8} />
           )}
         </button>
 
@@ -324,9 +389,9 @@ export default function App() {
           aria-label={isHearthActive ? 'Turn off cozy fireplace' : 'Turn on cozy fireplace'}
           aria-pressed={isHearthActive}
           title={isHearthActive ? 'Extinguish hearth glow & crackle' : 'Cozy fireplace audio & hearth glow'}
-          className={`icon-btn w-12 h-12 ${isHearthActive ? 'icon-btn-hearth-active' : ''}`}
+          className={`icon-btn w-10 h-10 sm:w-12 sm:h-12 ${isHearthActive ? 'icon-btn-hearth-active' : ''}`}
         >
-          <Flame className="w-5 h-5" strokeWidth={1.8} />
+          <Flame className="w-[17px] h-[17px] sm:w-5 sm:h-5" strokeWidth={1.8} />
         </button>
 
         <button
@@ -336,12 +401,12 @@ export default function App() {
           aria-label={isMusicPlaying ? 'Mute Christmas music' : 'Play Christmas music'}
           aria-pressed={isMusicPlaying}
           title={isMusicPlaying ? 'Mute music' : 'Play music'}
-          className={`icon-btn w-12 h-12 ${isMusicPlaying ? 'icon-btn-active' : ''}`}
+          className={`icon-btn w-10 h-10 sm:w-12 sm:h-12 ${isMusicPlaying ? 'icon-btn-active' : ''}`}
         >
           {isMusicPlaying ? (
-            <Volume2 className="w-5 h-5" strokeWidth={1.8} />
+            <Volume2 className="w-[17px] h-[17px] sm:w-5 sm:h-5" strokeWidth={1.8} />
           ) : (
-            <VolumeX className="w-5 h-5" strokeWidth={1.8} />
+            <VolumeX className="w-[17px] h-[17px] sm:w-5 sm:h-5" strokeWidth={1.8} />
           )}
         </button>
 
@@ -351,9 +416,9 @@ export default function App() {
           aria-label="Open Christmas letter"
           aria-expanded={isLetterOpen}
           title="Open Christmas letter"
-          className={`icon-btn w-12 h-12 ${isLetterOpen ? 'icon-btn-active' : ''}`}
+          className={`icon-btn w-10 h-10 sm:w-12 sm:h-12 ${isLetterOpen ? 'icon-btn-active' : ''}`}
         >
-          <Mail className="w-5 h-5" strokeWidth={1.8} />
+          <Mail className="w-[17px] h-[17px] sm:w-5 sm:h-5" strokeWidth={1.8} />
         </button>
       </div>
 

@@ -107,6 +107,16 @@
   color: #ffb96b;
 }
 
+.icon-btn-snow-active {
+  background: radial-gradient(circle at 30% 25%, rgba(128, 176, 224, 0.55), rgba(28, 44, 62, 0.92));
+  border-color: rgba(214, 236, 255, 0.96);
+  box-shadow:
+    0 6px 22px rgba(0, 0, 0, 0.74),
+    0 0 26px rgba(176, 218, 255, 0.58),
+    inset 0 1px 2px rgba(240, 248, 255, 0.5);
+  color: #eef7ff;
+}
+
 .letter-card-surface {
   background: radial-gradient(
     ellipse at 50% 0%,
